@@ -1,0 +1,19 @@
+
+{
+  "business_name": "CoreStore AI",
+  "industry": "Artificial Intelligence and Technology",
+  "description": "An AI business solutions company focused on helping small businesses improve productivity, customer engagement and operational efficiency.",
+  "products_and_services": [
+    "AI customer support",
+    "AI voice assistants",
+    "Lead management and customer engagement",
+    "AI marketing and content creation",
+    "Intelligent business automation"
+  ],
+  "business_hours": "Not specified",
+  "contact_email": null,
+  "website": "https://corestoreai.com",
+  "pricing_policy": "Pricing must be confirmed by a business representative.",
+  "tone": "Professional, friendly, knowledgeable and concise",
+  "escalation_policy": "Refer questions requiring confirmation to a human business representative."
+}

@@ -1,0 +1,112 @@
+
+{
+  "business_name": "CoreStore AI",
+  "version": "1.0",
+  "documents": [
+    {
+      "id": "KB001",
+      "category": "services",
+      "title": "CoreStore Support",
+      "keywords": [
+        "support",
+        "chatbot",
+        "customer",
+        "service",
+        "assistant",
+        "chat"
+      ],
+      "content": "CoreStore Support is an AI customer service solution currently in development. It is designed to answer business-specific questions and identify inquiries requiring human assistance."
+    },
+    {
+      "id": "KB002",
+      "category": "services",
+      "title": "CoreStore Voice",
+      "keywords": [
+        "voice",
+        "phone",
+        "call",
+        "receptionist"
+      ],
+      "content": "CoreStore Voice is a planned solution designed to help businesses manage telephone inquiries using artificial intelligence. Commercial availability has not been established."
+    },
+    {
+      "id": "KB003",
+      "category": "services",
+      "title": "CoreStore Connect",
+      "keywords": [
+        "lead",
+        "leads",
+        "sales",
+        "follow-up",
+        "prospect",
+        "crm"
+      ],
+      "content": "CoreStore Connect is a planned customer engagement solution focused on lead management and customer follow-up."
+    },
+    {
+      "id": "KB004",
+      "category": "services",
+      "title": "CoreStore Content",
+      "keywords": [
+        "marketing",
+        "content",
+        "social",
+        "advertising"
+      ],
+      "content": "CoreStore Content is a planned AI marketing solution focused on helping businesses create and manage marketing content."
+    },
+    {
+      "id": "KB005",
+      "category": "services",
+      "title": "CoreStore Agent",
+      "keywords": [
+        "agent",
+        "automation",
+        "workflow",
+        "productivity"
+      ],
+      "content": "CoreStore Agent is a planned business automation solution designed to assist with repetitive workflows."
+    },
+    {
+      "id": "KB006",
+      "category": "pricing",
+      "title": "Pricing Policy",
+      "keywords": [
+        "price",
+        "pricing",
+        "cost",
+        "quote",
+        "subscription",
+        "fee"
+      ],
+      "content": "Commercial pricing has not been finalized. All pricing inquiries must be referred to a business representative."
+    },
+    {
+      "id": "KB007",
+      "category": "onboarding",
+      "title": "Business Discovery",
+      "keywords": [
+        "onboarding",
+        "implementation",
+        "consultation",
+        "setup",
+        "discovery",
+        "start"
+      ],
+      "content": "The proposed CoreStore AI onboarding process begins by identifying business challenges, evaluating workflows, selecting appropriate AI solutions and establishing measurable objectives."
+    },
+    {
+      "id": "KB008",
+      "category": "privacy",
+      "title": "Responsible AI",
+      "keywords": [
+        "privacy",
+        "security",
+        "password",
+        "data",
+        "confidential"
+      ],
+      "content": "CoreStore Support should not request passwords, payment card information or confidential personal information. Production data privacy policies are still under development."
+    }
+  ]
+}
