@@ -1,8 +1,36 @@
-# CoreStore Support
+## CoreStore Support v0.5 — Full-Stack Customer Experience
 
-An AI customer service assistant for small businesses. CoreStore Support answers customer questions using a business's own profile and knowledge base, and flags anything that needs a human.
+CoreStore Support provides a responsive web interface for its configurable AI customer support platform.
 
-> **Status:** Early development (v0.3). The assistant runs as a command-line chat. A FastAPI web API and a frontend are planned but not built yet.
+### Technology Stack
+
+- React and Vite
+- JavaScript and CSS
+- Python and FastAPI
+- OpenAI Responses API
+- Retrieval-Augmented Generation
+- Pydantic Structured Outputs
+
+### Implemented Customer Experience
+
+- Dynamically loaded business profiles.
+- Reusable React component architecture.
+- Live AI-powered customer inquiries.
+- Structured human escalation indicators.
+- Business knowledge source references.
+- Loading states and error recovery.
+- Responsive desktop and mobile layouts.
+- Accessible form controls.
+- Input validation and overlapping submission protection.
+- Centralized frontend API communication.
+
+### Architecture
+
+React Frontend → FastAPI REST API → CoreStore Support Engine → Business Knowledge Retrieval → OpenAI API
+
+### Development Status
+
+Full-stack development prototype. Production authentication, persistent conversation storage, actual lead capture, automated human notifications and multi-tenant deployment remain under development.
 
 ## How it works
 
