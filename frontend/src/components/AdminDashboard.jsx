@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   AlertCircle,
   ArrowLeft,
+  MessageCircleQuestion,
 } from "lucide-react";
 
 import BrandLogo from "./BrandLogo";
@@ -19,8 +20,10 @@ import BrandLogo from "./BrandLogo";
 import {
   getLeads,
   getTickets,
+  getKnowledgeGaps,
   updateLeadStatus,
   updateTicketStatus,
+  updateKnowledgeGapStatus,
 } from "../services/api";
 
 
@@ -41,6 +44,13 @@ const TICKET_STATUSES = [
   { value: "resolved", label: "Resolved" },
 ];
 
+// IMP-017
+const GAP_STATUSES = [
+  { value: "open", label: "Open" },
+  { value: "resolved", label: "Added to knowledge base" },
+  { value: "dismissed", label: "Dismissed" },
+];
+
 const NAV_ITEMS = [
   {
     value: "overview",
@@ -56,6 +66,11 @@ const NAV_ITEMS = [
     value: "tickets",
     label: "Support Tickets",
     Icon: Ticket,
+  },
+  {
+    value: "gaps",
+    label: "Knowledge Gaps",
+    Icon: MessageCircleQuestion,
   },
 ];
 
@@ -82,6 +97,46 @@ function formatStatus(status, options) {
   return options.find(
     (option) => option.value === status
   )?.label || status;
+
+}
+
+
+// Group open gaps by question so repeated
+// questions rise to the top (IMP-017).
+
+function normalizeQuestion(question) {
+
+  return question
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+}
+
+function summarizeGaps(gaps, limit = 5) {
+
+  const groups = new Map();
+
+  for (const gap of gaps) {
+
+    if (gap.status !== "open") continue;
+
+    const key = normalizeQuestion(gap.question);
+
+    const group = groups.get(key);
+
+    if (group) {
+      group.count += 1;
+    } else {
+      groups.set(key, { question: gap.question, count: 1 });
+    }
+
+  }
+
+  return [...groups.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
 
 }
 
@@ -132,6 +187,11 @@ export default function AdminDashboard() {
   const [leads, setLeads] = useState([]);
 
   const [tickets, setTickets] = useState([]);
+
+  const [gaps, setGaps] = useState([]);
+
+  const [gapsUnavailable, setGapsUnavailable] =
+    useState(false);
 
 
   // Dashboard interface state
@@ -186,6 +246,10 @@ export default function AdminDashboard() {
     setLeads([]);
 
     setTickets([]);
+
+    setGaps([]);
+
+    setGapsUnavailable(false);
 
     setActiveTab("overview");
 
@@ -242,6 +306,26 @@ export default function AdminDashboard() {
       setLeads(leadData);
 
       setTickets(ticketData);
+
+      // Knowledge gaps are optional: the rest of
+      // the dashboard works if they fail to load
+      // (for example before migration 003 is run).
+      try {
+
+        const gapData =
+          await getKnowledgeGaps(token.trim());
+
+        setGaps(Array.isArray(gapData) ? gapData : []);
+
+        setGapsUnavailable(!Array.isArray(gapData));
+
+      } catch {
+
+        setGaps([]);
+
+        setGapsUnavailable(true);
+
+      }
 
       setAuthorized(true);
 
@@ -312,31 +396,24 @@ export default function AdminDashboard() {
 
     try {
 
-      const updatedRecord =
-        recordType === "lead"
+      const updaters = {
+        lead: [updateLeadStatus, setLeads],
+        ticket: [updateTicketStatus, setTickets],
+        gap: [updateKnowledgeGapStatus, setGaps],
+      };
 
-          ? await updateLeadStatus(
-              recordId,
-              newStatus,
-              token.trim()
-            )
+      const [updateStatus, setRecords] =
+        updaters[recordType];
 
-          : await updateTicketStatus(
-              recordId,
-              newStatus,
-              token.trim()
-            );
+      const updatedRecord = await updateStatus(
+        recordId,
+        newStatus,
+        token.trim()
+      );
 
 
       // Update React state only after
       // the backend confirms success.
-
-      const setRecords =
-        recordType === "lead"
-
-          ? setLeads
-
-          : setTickets;
 
 
       setRecords((previousRecords) =>
@@ -354,13 +431,11 @@ export default function AdminDashboard() {
       );
 
 
-      setSuccess(
-        recordType === "lead"
-
-          ? "Lead status updated successfully."
-
-          : "Support ticket updated successfully."
-      );
+      setSuccess({
+        lead: "Lead status updated successfully.",
+        ticket: "Support ticket updated successfully.",
+        gap: "Knowledge gap updated successfully.",
+      }[recordType]);
 
     } catch (requestError) {
 
@@ -428,6 +503,173 @@ export default function AdminDashboard() {
   const unresolvedTickets = tickets.filter(
     (ticket) => ticket.status !== "resolved"
   ).length;
+
+  const openGaps = gaps.filter(
+    (gap) => gap.status === "open"
+  ).length;
+
+
+// ==========================================
+// 10A. KNOWLEDGE GAPS (IMP-017)
+// ==========================================
+
+  function renderKnowledgeGaps() {
+
+    const topQuestions = summarizeGaps(gaps);
+
+    return (
+
+      <section className="admin-records">
+
+        <h2>Knowledge gaps</h2>
+
+        <p>
+          Questions customers asked that your
+          assistant could not answer. Add the
+          missing information to your knowledge
+          base, then mark the question as added.
+        </p>
+
+        {gapsUnavailable && (
+
+          <div className="error-notice" role="alert">
+
+            <AlertCircle size={20} />
+
+            <span>
+              Knowledge gaps could not be loaded.
+              Check that database migration 003
+              has been applied.
+            </span>
+
+          </div>
+
+        )}
+
+        {!gapsUnavailable && gaps.length === 0 && (
+
+          <div className="admin-empty-state">
+
+            <MessageCircleQuestion size={30} />
+
+            <p>
+              No unanswered questions recorded yet.
+            </p>
+
+          </div>
+
+        )}
+
+        {topQuestions.length > 0 && (
+
+          <section className="admin-gap-summary">
+
+            <h3>Most asked open questions</h3>
+
+            <ol>
+
+              {topQuestions.map((group) => (
+
+                <li key={group.question}>
+
+                  <span>{group.question}</span>
+
+                  <strong
+                    aria-label={`Asked ${group.count} times`}
+                  >
+                    {group.count}×
+                  </strong>
+
+                </li>
+
+              ))}
+
+            </ol>
+
+          </section>
+
+        )}
+
+        {gaps.map((gap) => (
+
+          <article
+            key={gap.id}
+            className="admin-record"
+          >
+
+            <div className="admin-record-heading">
+
+              <div>
+
+                <h3>{gap.question}</h3>
+
+                <p>Topic: {gap.category}</p>
+
+              </div>
+
+              <span className="admin-status">
+
+                {formatStatus(
+                  gap.status,
+                  GAP_STATUSES
+                )}
+
+              </span>
+
+            </div>
+
+            <p className="admin-record-date">
+
+              Asked: {formatDate(gap.created_at)}
+
+            </p>
+
+            <label>
+
+              Gap status
+
+              <select
+
+                value={gap.status}
+
+                disabled={busy}
+
+                onChange={(event) =>
+
+                  changeStatus(
+                    gap.id,
+                    event.target.value,
+                    "gap"
+                  )
+
+                }
+
+              >
+
+                {GAP_STATUSES.map((status) => (
+
+                  <option
+                    key={status.value}
+                    value={status.value}
+                  >
+                    {status.label}
+                  </option>
+
+                ))}
+
+              </select>
+
+            </label>
+
+          </article>
+
+        ))}
+
+      </section>
+
+    );
+
+  }
 
 
 // ==========================================
@@ -620,6 +862,51 @@ export default function AdminDashboard() {
 
             </p>
 
+            {ticket.transcript?.length > 0 && (
+
+              <details className="admin-transcript">
+
+                <summary>
+
+                  Chat conversation
+                  ({ticket.transcript.length}{" "}
+                  {ticket.transcript.length === 1
+                    ? "message"
+                    : "messages"})
+
+                </summary>
+
+                <ol>
+
+                  {ticket.transcript.map(
+                    (entry, index) => (
+
+                      <li
+                        key={index}
+                        className={
+                          `transcript-${entry.role}`
+                        }
+                      >
+
+                        <strong>
+                          {entry.role === "customer"
+                            ? "Customer"
+                            : "AI assistant"}
+                        </strong>
+
+                        <p>{entry.text}</p>
+
+                      </li>
+
+                    )
+                  )}
+
+                </ol>
+
+              </details>
+
+            )}
+
             <p className="admin-record-date">
 
               Received: {formatDate(ticket.created_at)}
@@ -739,6 +1026,16 @@ export default function AdminDashboard() {
             value={unresolvedTickets}
 
             Icon={Ticket}
+
+          />
+
+          <MetricCard
+
+            label="Open knowledge gaps"
+
+            value={gapsUnavailable ? "—" : openGaps}
+
+            Icon={MessageCircleQuestion}
 
           />
 
@@ -1161,6 +1458,9 @@ export default function AdminDashboard() {
 
             {activeTab === "tickets" &&
               renderTickets()}
+
+            {activeTab === "gaps" &&
+              renderKnowledgeGaps()}
 
           </div>
 

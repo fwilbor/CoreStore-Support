@@ -31,7 +31,10 @@ CoreStore Support is designed to address these challenges through a centralized 
 
 - OpenAI API integration.
 - Configurable business profiles.
-- Keyword-based business knowledge retrieval.
+- Weighted knowledge retrieval across keywords, titles and content, with word-form matching.
+- Multi-turn conversation context for follow-up questions.
+- One-click human hand-off with optional chat transcript.
+- Knowledge gap reporting: unanswered questions, with personal details redacted, are listed for business owners.
 - Structured AI responses.
 - Responsible pricing and escalation behavior.
 - Knowledge source references.
@@ -103,7 +106,7 @@ python -m pip install -r requirements.txt
 
 Create a local `.env` file using `.env.example` as a reference. Configure the required OpenAI and Supabase credentials, active business identifier and development administrator token.
 
-Initialize a dedicated development database using the SQL migration in `backend/migrations/`.
+Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…`, `002_…`, `003_…`) in the Supabase SQL Editor.
 
 Start the API:
 

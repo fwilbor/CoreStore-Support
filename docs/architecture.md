@@ -57,7 +57,7 @@ The frontend communicates with FastAPI through a centralized API service module.
 |---|---|
 | main.py | FastAPI application and route registration |
 | assistant.py | OpenAI interaction and response generation |
-| knowledge_service.py | Keyword-based knowledge retrieval |
+| knowledge_service.py | Weighted knowledge retrieval with word-form matching |
 | schemas.py | AI request and response contracts |
 | business_routes.py | Business API endpoints |
 | business_service.py | Persistent business operations |
@@ -77,7 +77,15 @@ The frontend communicates with FastAPI through a centralized API service module.
 7. Return the answer and response metadata.
 8. Display the response in the customer workspace.
 
-The current retrieval engine uses keyword matching rather than vector embeddings.
+The current retrieval engine uses weighted term matching rather than vector embeddings:
+
+- It searches keywords (weight 3), titles (weight 2) and content (weight 1).
+- It reduces words to simple stems, so price, prices and pricing match.
+- It removes common words.
+- It gives less weight to terms that appear in many documents.
+- Words from the latest two customer messages count at half weight, so follow-up questions retrieve the right documents.
+
+The client sends the latest 10 conversation turns with each question. Clients can alter those turns, so the assistant uses them only to understand the question and never treats them as verified facts.
 
 ## 6. Database Design
 

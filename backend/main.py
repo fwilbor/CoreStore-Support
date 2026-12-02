@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,7 +17,10 @@ from schemas import (
     BusinessResponse,
     HealthResponse
 )
-from business_routes import router as business_router
+from business_routes import (
+    log_knowledge_gap,
+    router as business_router
+)
 
 
 # ==========================================
@@ -181,7 +184,8 @@ def get_business(request: Request):
 )
 def chat(
     payload: ChatRequest,
-    request: Request
+    request: Request,
+    background_tasks: BackgroundTasks
 ):
 
     business = request.app.state.business
@@ -193,7 +197,19 @@ def chat(
     response = ask_assistant(
         question=payload.question,
         business=business,
-        knowledge_base=knowledge_base
+        knowledge_base=knowledge_base,
+        history=payload.history
     )
+
+    # IMP-017: record unanswered questions after
+    # the response is sent, without delaying it.
+    if response.knowledge_gap:
+
+        background_tasks.add_task(
+            log_knowledge_gap,
+            payload.question,
+            response.category,
+            business["business_name"]
+        )
 
     return response

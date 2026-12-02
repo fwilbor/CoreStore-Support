@@ -1,4 +1,5 @@
 
+import logging
 import os
 import secrets
 
@@ -17,6 +18,8 @@ from fastapi.security import (
 )
 
 from business_schemas import (
+    KnowledgeGapResponse,
+    KnowledgeGapUpdate,
     LeadCreate,
     LeadResponse,
     LeadUpdate,
@@ -30,6 +33,8 @@ import business_service as service
 
 
 router = APIRouter(prefix="/api")
+
+logger = logging.getLogger("corestore.knowledge_gaps")
 
 security = HTTPBearer(auto_error=False)
 
@@ -255,6 +260,91 @@ def change_ticket_status(
         raise HTTPException(
             status_code=404,
             detail="Support ticket not found."
+        )
+
+    return record
+
+
+# =========================================
+# KNOWLEDGE GAP RECORDING (IMP-017)
+# =========================================
+
+def log_knowledge_gap(
+    question: str,
+    category: str,
+    business_name: str
+) -> None:
+    """
+    Record an unanswered question.
+
+    Runs as a background task after the customer
+    has their answer. It must never raise, so a
+    database problem cannot affect the chat.
+    """
+
+    try:
+
+        business_id = str(UUID(
+            os.getenv("CORESTORE_BUSINESS_ID", "")
+        ))
+
+        service.verify_business(
+            business_id=business_id,
+            expected_name=business_name
+        )
+
+        service.record_knowledge_gap(
+            question,
+            category,
+            business_id
+        )
+
+    except Exception as error:
+
+        logger.warning(
+            "Knowledge gap not recorded: %s",
+            type(error).__name__
+        )
+
+
+# =========================================
+# PROTECTED KNOWLEDGE GAP MANAGEMENT
+# =========================================
+
+@router.get(
+    "/admin/knowledge-gaps",
+    response_model=list[KnowledgeGapResponse],
+    dependencies=[Depends(require_admin)]
+)
+def list_knowledge_gaps(
+    business_id: str = Depends(get_business_id)
+):
+
+    return service.get_knowledge_gaps(business_id)
+
+
+@router.patch(
+    "/admin/knowledge-gaps/{gap_id}",
+    response_model=KnowledgeGapResponse,
+    dependencies=[Depends(require_admin)]
+)
+def change_knowledge_gap_status(
+    gap_id: UUID,
+    payload: KnowledgeGapUpdate,
+    business_id: str = Depends(get_business_id)
+):
+
+    record = service.update_knowledge_gap(
+        gap_id,
+        payload,
+        business_id
+    )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Knowledge gap not found."
         )
 
     return record

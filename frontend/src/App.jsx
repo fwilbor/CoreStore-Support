@@ -46,11 +46,39 @@ function createWelcomeMessage(businessName) {
   return {
     id: crypto.randomUUID(),
     role: "assistant",
+    isWelcome: true,
     text:
       `Welcome to ${businessName}! ` +
       "I'm your AI customer support assistant. " +
       "How can I help you today?",
   };
+}
+
+
+// IMP-015: Convert chat messages into the
+// transcript format accepted by the API
+// (most recent 20 messages, welcome excluded).
+
+const MAX_TRANSCRIPT_MESSAGES = 20;
+
+// IMP-016: earlier turns sent with each question
+const MAX_HISTORY_TURNS = 10;
+
+function buildTranscript(
+  messages,
+  limit = MAX_TRANSCRIPT_MESSAGES
+) {
+
+  return messages
+    .filter((message) => !message.isWelcome)
+    .slice(-limit)
+    .map((message) => ({
+      role:
+        message.role === "user"
+          ? "customer"
+          : "assistant",
+      text: message.text.slice(0, 2000),
+    }));
 }
 
 
@@ -262,6 +290,12 @@ export default function App() {
 
     setInput("");
 
+    // Conversation so far, before this question
+    const history = buildTranscript(
+      messages,
+      MAX_HISTORY_TURNS
+    );
+
     const userMessage = {
 
       id: crypto.randomUUID(),
@@ -278,7 +312,7 @@ export default function App() {
     try {
 
       const response =
-        await sendMessage(cleanQuestion);
+        await sendMessage(cleanQuestion, history);
 
       const assistantMessage = {
 
@@ -441,6 +475,11 @@ function resetChat() {
               <ChatMessage
                 key={message.id}
                 message={message}
+                onRequestHuman={
+                  online && !busy && !contactMode
+                    ? () => setContactMode("ticket")
+                    : undefined
+                }
               />
 
             ))}
@@ -535,6 +574,7 @@ function resetChat() {
       key={contactMode}
       mode={contactMode}
       businessName={business.business_name}
+      transcript={buildTranscript(messages)}
       onClose={() => setContactMode(null)}
     />
 

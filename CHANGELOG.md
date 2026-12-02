@@ -4,6 +4,18 @@ All notable development milestones for CoreStore Support are documented in this 
 
 ## [Unreleased]
 
+### Added
+
+- IMP-015: One-click human hand-off from escalated AI answers, with an optional chat transcript attached to the support ticket and shown in the Business Operations Center. Requires migration `002_ticket_transcripts.sql`.
+- IMP-016: Multi-turn conversation context. The latest 10 turns are sent with each question so follow-up questions are understood. The assistant does not treat earlier turns as verified facts.
+- IMP-016: Improved knowledge retrieval. It now searches document content as well as keywords and titles, matches related word forms (price/prices/pricing), ignores common words, gives less weight to terms found in every document, and uses recent customer messages to resolve follow-ups.
+
+- IMP-017: Knowledge gap reporting.
+  - The assistant flags questions asking for business information it doesn't have (`knowledge_gap` in chat responses).
+  - Flagged questions are recorded in the background after the response is sent. Email addresses and long numbers are redacted first.
+  - The Business Operations Center has a new Knowledge Gaps tab, with the most-asked open questions at the top and statuses Open, Added to knowledge base and Dismissed. The overview shows an open-gap count.
+  - Requires migration `003_knowledge_gaps.sql`.
+
 ### Proposed
 
 - Commercial differentiation and customer experience enhancements.

@@ -12,6 +12,25 @@ from pydantic import (
 # 1. CUSTOMER REQUEST SCHEMA
 # ==========================================
 
+MAX_HISTORY_TURNS = 10
+
+
+class ChatTurn(BaseModel):
+    """One earlier message in the conversation."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    role: Literal["customer", "assistant"]
+
+    text: str = Field(
+        min_length=1,
+        max_length=2000
+    )
+
+
 class ChatRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
@@ -20,6 +39,14 @@ class ChatRequest(BaseModel):
         min_length=1,
         max_length=2000,
         description="The customer's question."
+    )
+
+    # IMP-016: earlier turns, oldest first, so the
+    # assistant can understand follow-up questions.
+    history: list[ChatTurn] = Field(
+        default_factory=list,
+        max_length=MAX_HISTORY_TURNS,
+        description="Earlier conversation turns."
     )
 
     @field_validator("question", mode="before")
@@ -57,6 +84,10 @@ class AssistantResponse(BaseModel):
     escalation_reason: str
 
     source_ids: list[str]
+
+    # IMP-017: the customer asked for business
+    # information the knowledge base lacks.
+    knowledge_gap: bool
 
 
 # ==========================================

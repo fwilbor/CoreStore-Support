@@ -62,15 +62,16 @@ export function getBusiness(signal) {
 }
 
 
-// Submit a customer question to AI
+// Submit a customer question to AI, with earlier
+// turns so follow-up questions keep their context
 
-export function sendMessage(question) {
+export function sendMessage(question, history = []) {
 
   return request("/api/chat", {
 
     method: "POST",
 
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, history }),
 
     signal: AbortSignal.timeout(90000),
 
@@ -195,6 +196,55 @@ export function updateTicketStatus(
 ) {
 
   return request(`/api/admin/tickets/${id}`, {
+
+    method: "PATCH",
+
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+
+    body: JSON.stringify({ status }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// 6. KNOWLEDGE GAPS (IMP-017)
+// ==========================================
+
+
+// Retrieve questions the assistant could not answer
+
+export function getKnowledgeGaps(token) {
+
+  return request("/api/admin/knowledge-gaps", {
+
+    method: "GET",
+
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Mark a knowledge gap as resolved or dismissed
+
+export function updateKnowledgeGapStatus(
+  id,
+  status,
+  token
+) {
+
+  return request(`/api/admin/knowledge-gaps/${id}`, {
 
     method: "PATCH",
 

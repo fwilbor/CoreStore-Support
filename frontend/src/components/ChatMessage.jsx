@@ -10,6 +10,7 @@ import BrandLogo from "./BrandLogo";
 
 export default function ChatMessage({
   message,
+  onRequestHuman,
 }) {
 
   const isUser = message.role === "user";
@@ -57,6 +58,18 @@ export default function ChatMessage({
             <span>
               Human assistance recommended.
             </span>
+
+            {onRequestHuman && (
+
+              <button
+                type="button"
+                className="escalation-action"
+                onClick={onRequestHuman}
+              >
+                Connect me with a person
+              </button>
+
+            )}
 
           </div>
 

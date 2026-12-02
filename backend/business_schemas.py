@@ -10,6 +10,8 @@ from pydantic import (
     Field
 )
 
+from schemas import ChatTurn
+
 
 LeadStatus = Literal[
     "new",
@@ -71,6 +73,16 @@ class LeadUpdate(BaseModel):
 
 
 # =========================================
+# CHAT TRANSCRIPT (IMP-015)
+# =========================================
+
+MAX_TRANSCRIPT_MESSAGES = 20
+
+# Same message shape as chat history.
+TranscriptMessage = ChatTurn
+
+
+# =========================================
 # SUPPORT TICKET REQUEST
 # =========================================
 
@@ -95,6 +107,13 @@ class TicketCreate(BaseModel):
 
     consent: Literal[True]
 
+    # Optional chat conversation shared by the
+    # customer so staff have full context.
+    transcript: list[TranscriptMessage] = Field(
+        default_factory=list,
+        max_length=MAX_TRANSCRIPT_MESSAGES
+    )
+
 
 class TicketResponse(TicketCreate):
 
@@ -112,6 +131,39 @@ class TicketUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: TicketStatus
+
+
+# =========================================
+# KNOWLEDGE GAPS (IMP-017)
+# =========================================
+
+KnowledgeGapStatus = Literal[
+    "open",
+    "resolved",
+    "dismissed"
+]
+
+
+class KnowledgeGapResponse(BaseModel):
+
+    id: UUID
+
+    business_id: UUID
+
+    question: str
+
+    category: str
+
+    status: KnowledgeGapStatus
+
+    created_at: datetime
+
+
+class KnowledgeGapUpdate(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: KnowledgeGapStatus
 
 
 # =========================================

@@ -15,18 +15,33 @@ import {
 export default function ContactForm({
   mode,
   businessName,
+  transcript = [],
   onClose,
 }) {
 
   const isLead = mode === "lead";
 
+  // IMP-015: support requests can carry the
+  // chat conversation so staff have context.
+  const canShareTranscript =
+    !isLead && transcript.length > 0;
+
+  const lastCustomerMessage = transcript
+    .filter((entry) => entry.role === "customer")
+    .at(-1)?.text ?? "";
+
   const [name, setName] = useState("");
 
   const [email, setEmail] = useState("");
 
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    isLead ? "" : lastCustomerMessage
+  );
 
   const [consent, setConsent] = useState(false);
+
+  const [includeTranscript, setIncludeTranscript] =
+    useState(true);
 
   const [busy, setBusy] = useState(false);
 
@@ -76,6 +91,11 @@ export default function ContactForm({
             description: message.trim(),
 
             consent,
+
+            transcript:
+              canShareTranscript && includeTranscript
+                ? transcript
+                : [],
 
           });
 
@@ -230,6 +250,39 @@ export default function ContactForm({
         />
 
       </label>
+
+      {canShareTranscript && (
+
+        <label className="consent-label">
+
+          <input
+
+            type="checkbox"
+
+            checked={includeTranscript}
+
+            onChange={(e) =>
+              setIncludeTranscript(e.target.checked)
+            }
+
+            disabled={busy}
+
+          />
+
+          <span>
+
+            Include my chat conversation
+            ({transcript.length}{" "}
+            {transcript.length === 1
+              ? "message"
+              : "messages"})
+            so I don't have to repeat myself.
+
+          </span>
+
+        </label>
+
+      )}
 
       <label className="consent-label">
 
