@@ -1,0 +1,190 @@
+# CoreStore Support — Technical Architecture
+
+## 1. System Overview
+
+CoreStore Support uses a layered full-stack architecture separating customer presentation, business management, application services, artificial intelligence and persistent data storage.
+
+## 2. Architecture Diagram
+
+```mermaid
+flowchart TD
+    C[Customer Workspace] --> API[Frontend API Service]
+    O[Administrator Workspace] --> API
+    API --> F[FastAPI Backend]
+    F --> A[AI Intelligence Service]
+    F --> B[Business Workflow Service]
+    K[Business Knowledge Base] --> A
+    P[Business Configuration] --> A
+    A --> AI[OpenAI Responses API]
+    B --> D[Supabase PostgreSQL]
+    D --> L[Customer Leads]
+    D --> T[Support Tickets]
+    D --> E[Business Profiles]
+```
+
+## 3. Frontend Architecture
+
+The React frontend contains two workspaces.
+
+### Customer Workspace
+
+Responsible for:
+
+- AI conversation presentation.
+- Business profile presentation.
+- Consultation requests.
+- Human assistance requests.
+- Consent collection.
+- Loading, success and error feedback.
+
+### Business Operations Center
+
+Responsible for:
+
+- Development administrator login.
+- Customer lead retrieval.
+- Support ticket retrieval.
+- Record status management.
+- Derived business metrics.
+- Lead pipeline visualization.
+- Session state management.
+
+The frontend communicates with FastAPI through a centralized API service module.
+
+## 4. Backend Architecture
+
+| Module | Responsibility |
+|---|---|
+| main.py | FastAPI application and route registration |
+| assistant.py | OpenAI interaction and response generation |
+| knowledge_service.py | Keyword-based knowledge retrieval |
+| schemas.py | AI request and response contracts |
+| business_routes.py | Business API endpoints |
+| business_service.py | Persistent business operations |
+| business_schemas.py | Business request and response validation |
+| database.py | Supabase client initialization |
+| business_config.json | Active business configuration |
+| knowledge_base.json | Business knowledge documents |
+
+## 5. AI Response Pipeline
+
+1. Receive the customer question.
+2. Validate the request.
+3. Retrieve relevant business knowledge.
+4. Construct business-specific instructions.
+5. Request a structured OpenAI response.
+6. Validate the returned response.
+7. Return the answer and response metadata.
+8. Display the response in the customer workspace.
+
+The current retrieval engine uses keyword matching rather than vector embeddings.
+
+## 6. Database Design
+
+### businesses
+
+Stores the identity of each configured business.
+
+### leads
+
+Stores customer consultation requests, contact information, consent, business ownership and lead status.
+
+### support_tickets
+
+Stores requests requiring human assistance, contact information, descriptions, consent, business ownership and ticket status.
+
+```mermaid
+erDiagram
+    BUSINESSES ||--o{ LEADS : owns
+    BUSINESSES ||--o{ SUPPORT_TICKETS : owns
+
+    BUSINESSES {
+        uuid id PK
+        text name
+        text industry
+        timestamptz created_at
+    }
+
+    LEADS {
+        uuid id PK
+        uuid business_id FK
+        text name
+        text email
+        text interest
+        boolean consent
+        text status
+        timestamptz created_at
+    }
+
+    SUPPORT_TICKETS {
+        uuid id PK
+        uuid business_id FK
+        text email
+        text subject
+        text description
+        boolean consent
+        text status
+        timestamptz created_at
+    }
+```
+
+## 7. API Endpoints
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | / | Public |
+| GET | /health | Public |
+| GET | /api/business | Public |
+| POST | /api/chat | Public |
+| POST | /api/leads | Public |
+| POST | /api/tickets | Public |
+| GET | /api/admin/leads | Development administrator |
+| GET | /api/admin/tickets | Development administrator |
+| PATCH | /api/admin/leads/{lead_id} | Development administrator |
+| PATCH | /api/admin/tickets/{ticket_id} | Development administrator |
+
+## 8. Security Architecture
+
+The current development implementation includes:
+
+- Backend request validation.
+- Customer consent validation.
+- Rejection of unexpected request fields.
+- Server-controlled business identifiers.
+- Administrator bearer-token verification.
+- Business-specific database query filtering.
+- Backend-only storage of privileged service credentials.
+- Restricted direct browser database access.
+- Row Level Security enabled on application tables.
+
+The privileged backend database credential can bypass Row Level Security. Application filtering alone does not establish verified production tenant isolation.
+
+The current system uses one active business context and a shared development administrator token.
+
+## 9. Testing Architecture
+
+- 11 automated AI API tests.
+- 19 automated business API tests.
+- 20 manual MVE acceptance scenarios.
+- Mocked external dependencies for business API testing.
+- Manual Supabase integration verification.
+- Browser-based customer and administrator workflow verification.
+
+## 10. Future Architecture Requirements
+
+- Production identity management.
+- Business membership verification.
+- Role-based permissions.
+- Verified tenant isolation.
+- Rate limiting and abuse prevention.
+- Notification services.
+- Idempotent customer submissions.
+- Persistent conversation history.
+- Pagination and analytics.
+- Data retention and deletion workflows.
+- Continuous integration and deployment.
+- Application observability.
+
+## 11. Architecture Status
+
+Version 0.6.0 provides a functional development foundation. Production security, scalability and independent commercial validation remain outstanding.

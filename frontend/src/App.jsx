@@ -19,6 +19,9 @@ import ChatMessage
 import ChatInput
   from "./components/ChatInput";
 
+import ContactForm from "./components/ContactForm";
+
+
 import {
   getHealth,
   getBusiness,
@@ -26,6 +29,8 @@ import {
 } from "./services/api";
 
 import "./App.css";
+
+
 
 
 const suggestions = [
@@ -56,6 +61,8 @@ export default function App() {
   // ========================================
 
   const [business, setBusiness] = useState(null);
+
+  const [contactMode, setContactMode] = useState(null);
 
   const [online, setOnline] = useState(false);
 
@@ -327,23 +334,28 @@ export default function App() {
   // 6. RESET CONVERSATION
   // ========================================
 
-  function resetChat() {
+ 
+function resetChat() {
 
-    if (sendingRef.current || !business) {
-      return;
-    }
-
-    setMessages([
-      createWelcomeMessage(
-        business.business_name
-      ),
-    ]);
-
-    setInput("");
-
-    setError("");
-
+  if (sendingRef.current || !business) {
+    return;
   }
+
+  setMessages([
+    createWelcomeMessage(
+      business.business_name
+    ),
+  ]);
+
+  setInput("");
+
+  setError("");
+
+  // Reset the contact form
+  setContactMode(null);
+
+}
+
 
 
   // ========================================
@@ -360,7 +372,7 @@ export default function App() {
 
         onReset={resetChat}
 
-        busy={busy || !online}
+        busy={busy || !online || Boolean(contactMode)}
 
         theme={theme}
 
@@ -484,55 +496,93 @@ export default function App() {
 
           )}
 
-          <div className="chat-controls">
+          
+{/* CUSTOMER CHAT CONTROLS */}
 
-            {messages.length <= 1 && online && (
+<div className="chat-controls">
 
-              <div className="suggestions">
+  {/* Suggested questions */}
 
-                {suggestions.map((question) => (
+  {messages.length <= 1 &&
+    online &&
+    !contactMode && (
 
-                  <button
+      <div className="suggestions">
 
-                    key={question}
+        {suggestions.map((question) => (
 
-                    type="button"
+          <button
+            key={question}
+            type="button"
+            disabled={busy}
+            onClick={() => handleSend(question)}
+          >
+            {question}
+          </button>
 
-                    disabled={busy}
+        ))}
 
-                    onClick={() =>
-                      handleSend(question)
-                    }
+      </div>
 
-                  >
+  )}
 
-                    {question}
 
-                  </button>
+  {/* Display either contact form or chat input */}
 
-                ))}
+  {contactMode && business ? (
 
-              </div>
+    <ContactForm
+      key={contactMode}
+      mode={contactMode}
+      businessName={business.business_name}
+      onClose={() => setContactMode(null)}
+    />
 
-            )}
+  ) : (
 
-            <ChatInput
+    <>
 
-              value={input}
+      {/* Business action buttons */}
 
-              onChange={setInput}
+      <div className="contact-actions">
 
-              onSubmit={() => handleSend()}
+        <button
+          type="button"
+          className="contact-secondary"
+          disabled={!online || busy}
+          onClick={() => setContactMode("lead")}
+        >
+          Request consultation
+        </button>
 
-              busy={busy}
+        <button
+          type="button"
+          className="contact-secondary"
+          disabled={!online || busy}
+          onClick={() => setContactMode("ticket")}
+        >
+          Request human assistance
+        </button>
 
-              disabled={
-                !online || initializing
-              }
+      </div>
 
-            />
 
-          </div>
+      {/* Original customer chat input */}
+
+      <ChatInput
+        value={input}
+        onChange={setInput}
+        onSubmit={() => handleSend()}
+        busy={busy}
+        disabled={!online || initializing}
+      />
+
+    </>
+
+  )}
+
+</div>
+
 
         </section>
 

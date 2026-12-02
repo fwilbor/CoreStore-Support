@@ -17,13 +17,14 @@ from schemas import (
     BusinessResponse,
     HealthResponse
 )
+from business_routes import router as business_router
 
 
 # ==========================================
 # 1. APPLICATION LIFECYCLE
 # ==========================================
 
-VERSION = "0.4.0"
+VERSION = "0.6.0"
 
 
 @asynccontextmanager
@@ -74,6 +75,9 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+app.include_router(business_router)
+
+
 
 # ==========================================
 # 3. CORS CONFIGURATION
@@ -93,9 +97,9 @@ app.add_middleware(
 
     allow_credentials=False,
 
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH"],
 
-    allow_headers=["Content-Type"]
+    allow_headers=["Content-Type", "Authorization"]
 )
 
 

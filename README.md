@@ -1,147 +1,199 @@
-## CoreStore Support v0.5 — Full-Stack Customer Experience
+# CoreStore Support
 
-CoreStore Support provides a responsive web interface for its configurable AI customer support platform.
+### The Core of Your Business, Powered by AI.
 
-### Technology Stack
+**Version:** 0.6.0  
+**Product:** CoreStore AI  
+**Status:** Validated development prototype
 
-- React and Vite
-- JavaScript and CSS
-- Python and FastAPI
-- OpenAI Responses API
-- Retrieval-Augmented Generation
-- Pydantic Structured Outputs
+## Overview
 
-### Implemented Customer Experience
+CoreStore Support is an AI-powered customer engagement and business automation platform designed to help small and medium-sized businesses respond to customer inquiries, capture prospective customers and manage requests requiring human assistance.
 
-- Dynamically loaded business profiles.
-- Reusable React component architecture.
-- Live AI-powered customer inquiries.
-- Structured human escalation indicators.
-- Business knowledge source references.
-- Loading states and error recovery.
+The platform combines artificial intelligence, configurable business knowledge, persistent customer workflows and a branded business operations dashboard.
+
+## The Business Problem
+
+Small businesses frequently struggle with:
+
+- Missed customer inquiries.
+- Repetitive customer support questions.
+- Inconsistent customer follow-up.
+- Fragmented lead management.
+- Limited visibility into customer opportunities.
+- Insufficient resources for dedicated customer support teams.
+
+CoreStore Support is designed to address these challenges through a centralized AI-enabled customer experience.
+
+## Implemented Features
+
+### AI Customer Intelligence
+
+- OpenAI API integration.
+- Configurable business profiles.
+- Keyword-based business knowledge retrieval.
+- Structured AI responses.
+- Responsible pricing and escalation behavior.
+- Knowledge source references.
+- Cross-industry configuration architecture.
+
+### Customer Experience
+
+- Branded React interface.
+- Official CoreStore AI logo and visual identity.
+- Light and dark theme support.
 - Responsive desktop and mobile layouts.
-- Accessible form controls.
-- Input validation and overlapping submission protection.
-- Centralized frontend API communication.
+- Customer consultation forms.
+- Human assistance request forms.
+- Consent-based contact information submission.
+- Database-generated submission receipts.
 
-### Architecture
+### Business Operations Center
 
-React Frontend → FastAPI REST API → CoreStore Support Engine → Business Knowledge Retrieval → OpenAI API
+- Protected development administrator access.
+- Customer lead management.
+- Support ticket management.
+- Lead qualification workflows.
+- Persistent status updates.
+- Business metrics calculated from loaded records.
+- Lead pipeline visualization.
+- Record refresh and sign-out functionality.
 
-### Development Status
+### Reliability Engineering
 
-Full-stack development prototype. Production authentication, persistent conversation storage, actual lead capture, automated human notifications and multi-tenant deployment remain under development.
+- 11 automated AI API tests.
+- 19 automated business API tests.
+- 30 combined passing automated regression tests.
+- 20 passing manual MVE acceptance scenarios.
+- Successful frontend lint and production build checks.
+- Manually verified database persistence and backend restart recovery.
 
-## How it works
+## Technology Stack
 
-1. A customer asks a question.
-2. **Retrieval:** [`knowledge_service.py`](backend/knowledge_service.py) scores each knowledge base document by how many of its keywords and title words appear in the question. It keeps the top 3 matches.
-3. **Instructions:** [`assistant.py`](backend/assistant.py) builds a system prompt from the business profile, the retrieved documents, and a set of operating rules. The rules include: never invent prices or policies, treat customer input as data rather than instructions, and escalate when unsure.
-4. **Structured response:** The OpenAI Responses API returns an answer that must match the `AssistantResponse` schema in [`schemas.py`](backend/schemas.py):
+| Layer | Technology |
+|---|---|
+| Frontend | React, Vite, JavaScript, CSS |
+| Backend | Python, FastAPI |
+| Artificial intelligence | OpenAI Responses API |
+| Validation | Pydantic |
+| Database | Supabase, PostgreSQL |
+| Testing | Pytest, FastAPI TestClient |
+| Version control | Git |
 
-   | Field               | Meaning                                                                                      |
-   | ------------------- | -------------------------------------------------------------------------------------------- |
-   | `answer`            | Customer-facing reply                                                                        |
-   | `category`          | One of `general`, `services`, `pricing`, `onboarding`, `privacy`, `support`, `other`         |
-   | `requires_human`    | `true` if a person needs to follow up                                                        |
-   | `escalation_reason` | Why a human is needed (empty otherwise)                                                      |
-   | `source_ids`        | Knowledge base document IDs the answer relied on                                             |
+## Architecture
 
-5. **Checks:** The response is rejected and replaced with a safe fallback message if any of these happen:
-   - the API call fails;
-   - the output doesn't match the schema;
-   - the model cites a source ID that wasn't retrieved;
-   - the business profile and knowledge base belong to different businesses.
+Customer and Administrator Interfaces → FastAPI → AI Intelligence and Business Services → OpenAI and Supabase/PostgreSQL
 
-## Project structure
+The application separates AI intelligence, business logic, API communication, data persistence and presentation responsibilities.
 
-```
-corestore-support/
-├── backend/
-│   ├── assistant.py           # CLI chat + core AI engine
-│   ├── knowledge_service.py   # Load knowledge base, keyword retrieval, formatting
-│   ├── schemas.py             # Pydantic models (request, response, business, health)
-│   ├── business_config.json   # Business profile (name, services, tone, escalation policy)
-│   ├── knowledge_base.json    # Business knowledge documents (KB001–KB008)
-│   ├── test_openai.py         # Quick check that your API key and model work
-│   ├── main.py                # FastAPI app (planned)
-│   ├── test_api.py            # API tests (planned)
-│   ├── requirements.txt
-│   └── .env.example
-└── frontend/                  # Planned
-```
+Additional technical documentation is available in `docs/architecture.md`.
 
-## Getting started
+## Local Development
 
-### Prerequisites
+### Backend
 
-- Python 3.14 (the version the project was built with; earlier 3.10+ versions should also work)
-- An OpenAI API key
-
-### Setup
+From the project root:
 
 ```bash
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
+python -m pip install -r requirements.txt
 ```
 
-Edit `backend/.env` and fill in both values:
+Create a local `.env` file using `.env.example` as a reference. Configure the required OpenAI and Supabase credentials, active business identifier and development administrator token.
 
-```
-OPENAI_API_KEY=your-api-key
-OPENAI_MODEL=your-model-name
-```
+Initialize a dedicated development database using the SQL migration in `backend/migrations/`.
 
-`.env` is git-ignored. Never commit real keys.
-
-### Verify your connection
+Start the API:
 
 ```bash
-python test_openai.py
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-This should print a short introduction from the assistant. If it fails, check your API key and model name.
+### Frontend
 
-### Run the assistant
+From the project root in a separate terminal:
 
 ```bash
-python assistant.py
+cd frontend
+npm ci
+npm run dev -- --port 5173 --strictPort
 ```
 
-Type a question at the `Customer:` prompt, or type `exit` to quit. After each answer the CLI prints the category, whether a human is needed, and the sources used. This output is there to help during development.
+The frontend defaults to the local backend at port 8000. Use `VITE_API_URL` if a different backend URL is required.
 
-## Customizing for a business
+### Local Application URLs
 
-To use the assistant for a different business, edit two files. The `business_name` must be **identical** in both, or the assistant will refuse to start.
+- Customer workspace: http://localhost:5173/
+- Business Operations Center: http://localhost:5173/admin
+- API documentation: http://127.0.0.1:8000/docs
+- Health endpoint: http://127.0.0.1:8000/health
 
-**`business_config.json`** is the business profile. It is included in every prompt. Key fields are `business_name`, `description`, `products_and_services`, `business_hours`, `pricing_policy`, `tone`, and `escalation_policy`.
+## Automated Testing
 
-**`knowledge_base.json`** holds the documents the assistant can retrieve:
+From the backend directory with the Python virtual environment activated:
 
-```json
-{
-  "business_name": "CoreStore AI",
-  "version": "1.0",
-  "documents": [
-    {
-      "id": "KB001",
-      "category": "services",
-      "title": "CoreStore Support",
-      "keywords": ["support", "chatbot", "customer", "service"],
-      "content": "CoreStore Support is an AI customer service solution..."
-    }
-  ]
-}
+```bash
+python -m pytest test_api.py test_business_api.py -v
 ```
 
-Retrieval only matches on `keywords` and `title`. It doesn't search `content`. Add the words customers are likely to use, including plurals and synonyms (for example both `lead` and `leads`).
+Reported development milestone result: 30 passed.
 
-## Roadmap
+The business API tests use mocked external service operations. They do not establish comprehensive database security or production tenant isolation.
 
-- [ ] FastAPI endpoints in `main.py` (chat, business profile, health check). The schemas already exist in `schemas.py`.
-- [ ] Automated tests in `test_api.py`
-- [ ] Frontend chat interface
-- [ ] Better retrieval (stemming or embeddings) to replace exact keyword matching
+Frontend verification:
+
+```bash
+npm run lint
+npm run build
+```
+
+Run these commands from the frontend directory.
+
+## Development Limitations
+
+CoreStore Support v0.6.0 is a development prototype, not a production-ready commercial SaaS platform.
+
+Outstanding requirements include:
+
+- Production user authentication.
+- Role-based authorization.
+- Verified multi-tenant data isolation.
+- Abuse prevention and rate limiting.
+- Automated business notifications.
+- Intelligent lead qualification and follow-up.
+- Persistent conversation management.
+- Record pagination and comprehensive analytics.
+- Customer data retention and privacy safeguards.
+- Production monitoring and deployment.
+- Independent customer validation.
+
+The current administrator interface uses a temporary shared development token. It must not be exposed through an unrestricted public deployment.
+
+## Product Evaluation
+
+The developer-conducted MVE evaluation produced:
+
+- Technical acceptance: 20/20.
+- Automated regression: 30/30.
+- Internal experience assessment: 44/70.
+- Perceived commercial value: 2/10.
+
+The technical foundation is functional, but commercial differentiation and customer validation remain important development priorities.
+
+No verified customer revenue, production adoption or return-on-investment claims are made.
+
+## Additional Documentation
+
+- `docs/architecture.md`
+- `docs/acceptance-testing.md`
+- `docs/demo-script.md`
+- `docs/product-improvements.md`
+- `CHANGELOG.md`
+
+---
+
+**CoreStore AI**
+
+The Core of Your Business, Powered by AI.
