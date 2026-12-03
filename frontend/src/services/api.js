@@ -212,6 +212,25 @@ export function updateTicketStatus(
 }
 
 
+// Signed-in administrator and their business (IMP-012)
+
+export function getAdminProfile(token) {
+
+  return request("/api/admin/me", {
+
+    method: "GET",
+
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
 // ==========================================
 // 6. KNOWLEDGE GAPS (IMP-017)
 // ==========================================

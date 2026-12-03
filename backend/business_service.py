@@ -5,6 +5,11 @@ from uuid import UUID
 
 from database import get_database
 
+# Functions that take a `db` argument are used by
+# administrators: pass the user-scoped client from
+# auth.AdminContext so row-level security applies.
+# Public submissions use the service-role client.
+
 from business_schemas import (
     KnowledgeGapUpdate,
     LeadCreate,
@@ -75,11 +80,12 @@ def create_lead(
 # =========================================
 
 def get_leads(
+    db,
     business_id: str
 ) -> list[dict]:
 
     result = (
-        get_database()
+        db
         .table("leads")
         .select("*")
         .eq("business_id", business_id)
@@ -96,13 +102,14 @@ def get_leads(
 # =========================================
 
 def update_lead(
+    db,
     lead_id: UUID,
     payload: LeadUpdate,
     business_id: str
 ) -> dict | None:
 
     result = (
-        get_database()
+        db
         .table("leads")
         .update(
             payload.model_dump(mode="json")
@@ -152,11 +159,12 @@ def create_ticket(
 # =========================================
 
 def get_tickets(
+    db,
     business_id: str
 ) -> list[dict]:
 
     result = (
-        get_database()
+        db
         .table("support_tickets")
         .select("*")
         .eq("business_id", business_id)
@@ -173,13 +181,14 @@ def get_tickets(
 # =========================================
 
 def update_ticket(
+    db,
     ticket_id: UUID,
     payload: TicketUpdate,
     business_id: str
 ) -> dict | None:
 
     result = (
-        get_database()
+        db
         .table("support_tickets")
         .update(
             payload.model_dump(mode="json")
@@ -245,11 +254,12 @@ def record_knowledge_gap(
 
 
 def get_knowledge_gaps(
+    db,
     business_id: str
 ) -> list[dict]:
 
     result = (
-        get_database()
+        db
         .table("knowledge_gaps")
         .select("*")
         .eq("business_id", business_id)
@@ -262,13 +272,14 @@ def get_knowledge_gaps(
 
 
 def update_knowledge_gap(
+    db,
     gap_id: UUID,
     payload: KnowledgeGapUpdate,
     business_id: str
 ) -> dict | None:
 
     result = (
-        get_database()
+        db
         .table("knowledge_gaps")
         .update(
             payload.model_dump(mode="json")
@@ -282,3 +293,23 @@ def update_knowledge_gap(
         result.data[0]
         if result.data else None
     )
+
+
+# =========================================
+# ADMINISTRATOR BUSINESS SUMMARY
+# =========================================
+
+def get_business_summary(
+    db,
+    business_id: str
+) -> dict | None:
+
+    result = (
+        db
+        .table("businesses")
+        .select("id,name,industry")
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None

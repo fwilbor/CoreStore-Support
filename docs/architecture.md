@@ -41,7 +41,7 @@ Responsible for:
 
 Responsible for:
 
-- Development administrator login.
+- Administrator sign-in with a Supabase account or the optional development token.
 - Customer lead retrieval.
 - Support ticket retrieval.
 - Record status management.
@@ -159,15 +159,16 @@ The current development implementation includes:
 - Customer consent validation.
 - Rejection of unexpected request fields.
 - Server-controlled business identifiers.
-- Administrator bearer-token verification.
-- Business-specific database query filtering.
-- Backend-only storage of privileged service credentials.
-- Restricted direct browser database access.
-- Row Level Security enabled on application tables.
+- Individual administrator accounts through Supabase Auth (IMP-012).
+- Business membership (`business_members`) determines which business an administrator acts for. The browser can only choose among the user's own memberships, using the `X-CoreStore-Business` header.
+- Administrator database requests run as the signed-in user with the publishable key, so Row Level Security policies enforce tenant isolation in Postgres (IMP-013).
+- Administrators can read their business's records and update only the `status` column (column-level grants).
+- Business-specific query filtering is kept in application code as a second layer.
+- The privileged secret key is stored only on the backend and is used only for public customer submissions and token verification.
+- No direct browser database access.
+- Optional development token (`CORESTORE_ADMIN_TOKEN`), checked first with a constant-time comparison and never sent to Supabase Auth. It acts as the owner of `CORESTORE_BUSINESS_ID` through the secret key, so row-level security does not apply. It is disabled when unset and must stay unset in public deployments.
 
-The privileged backend database credential can bypass Row Level Security. Application filtering alone does not establish verified production tenant isolation.
-
-The current system uses one active business context and a shared development administrator token.
+The customer-facing assistant still serves one business per deployment (`CORESTORE_BUSINESS_ID`). Serving several businesses from one deployment depends on IMP-005 and IMP-018.
 
 ## 9. Testing Architecture
 

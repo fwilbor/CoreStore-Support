@@ -34,13 +34,22 @@ os.environ.setdefault(
 
 from main import app
 from business_routes import get_business_id
+from auth import AdminContext, get_admin_context
 
 
 # Fictional credentials and identifiers.
 
 BUSINESS_ID = str(uuid4())
 
+# Stand-in Supabase access token. Signed-in
+# requests use a dependency override, so this
+# value is never verified with Supabase.
 ADMIN_TOKEN = "corestore-local-test-token"
+
+# Stand-in for the user-scoped database client.
+USER_DB = object()
+
+ADMIN_USER_ID = str(uuid4())
 
 
 # ==========================================
@@ -56,11 +65,6 @@ def client(monkeypatch):
     business context for the duration
     of each test.
     """
-
-    monkeypatch.setenv(
-        "CORESTORE_ADMIN_TOKEN",
-        ADMIN_TOKEN
-    )
 
     original_overrides = (
         app.dependency_overrides.copy()
@@ -106,10 +110,23 @@ def client(monkeypatch):
 
 
 @pytest.fixture
-def admin_headers():
+def admin_headers(client):
     """
-    Generate authorized HTTP headers.
+    Sign in as an owner of BUSINESS_ID.
+
+    Replaces Supabase token verification and the
+    membership lookup (tested in test_auth.py)
+    with a fixed administrator context.
     """
+
+    app.dependency_overrides[get_admin_context] = (
+        lambda: AdminContext(
+            user_id=ADMIN_USER_ID,
+            business_id=BUSINESS_ID,
+            role="owner",
+            db=USER_DB
+        )
+    )
 
     return {
         "Authorization":
@@ -681,6 +698,9 @@ def test_admin_access_required(
 def test_invalid_admin_token(client):
 
     with patch(
+        "auth.verify_access_token",
+        return_value=None
+    ) as mock_verify, patch(
         "business_service.get_leads"
     ) as mock_get:
 
@@ -698,6 +718,10 @@ def test_invalid_admin_token(client):
         )
 
         assert response.status_code == 401
+
+        mock_verify.assert_called_once_with(
+            "invalid-token"
+        )
 
         mock_get.assert_not_called()
 
@@ -780,6 +804,7 @@ def test_authorized_record_retrieval(
         )
 
         mock_get.assert_called_once_with(
+            USER_DB,
             BUSINESS_ID
         )
 
@@ -835,9 +860,11 @@ def test_update_lead(
 
         mock_update.assert_called_once()
 
-        actual_id, payload, business_id = (
+        db, actual_id, payload, business_id = (
             mock_update.call_args.args
         )
+
+        assert db is USER_DB
 
         assert actual_id == record_id
 
@@ -897,9 +924,11 @@ def test_update_ticket(
 
         mock_update.assert_called_once()
 
-        actual_id, payload, business_id = (
+        db, actual_id, payload, business_id = (
             mock_update.call_args.args
         )
+
+        assert db is USER_DB
 
         assert actual_id == record_id
 
@@ -1191,7 +1220,7 @@ def test_list_knowledge_gaps(client, admin_headers):
 
         assert response.json()[0]["id"] == record["id"]
 
-        mock_get.assert_called_once_with(BUSINESS_ID)
+        mock_get.assert_called_once_with(USER_DB, BUSINESS_ID)
 
 
 def test_update_knowledge_gap(client, admin_headers):
@@ -1213,9 +1242,11 @@ def test_update_knowledge_gap(client, admin_headers):
 
         assert response.json()["status"] == "resolved"
 
-        called_id, payload, business_id = (
+        db, called_id, payload, business_id = (
             mock_update.call_args.args
         )
+
+        assert db is USER_DB
 
         assert called_id == gap_id
         assert payload.status == "resolved"

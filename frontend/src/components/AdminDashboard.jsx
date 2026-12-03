@@ -18,6 +18,7 @@ import {
 import BrandLogo from "./BrandLogo";
 
 import {
+  getAdminProfile,
   getLeads,
   getTickets,
   getKnowledgeGaps,
@@ -25,6 +26,12 @@ import {
   updateTicketStatus,
   updateKnowledgeGapStatus,
 } from "../services/api";
+
+import {
+  authConfigured,
+  getAccessToken,
+  supabase,
+} from "../services/supabase";
 
 
 // ==========================================
@@ -50,6 +57,12 @@ const GAP_STATUSES = [
   { value: "resolved", label: "Added to knowledge base" },
   { value: "dismissed", label: "Dismissed" },
 ];
+
+const ROLE_LABELS = {
+  owner: "Owner",
+  admin: "Administrator",
+  agent: "Agent",
+};
 
 const NAV_ITEMS = [
   {
@@ -174,9 +187,21 @@ function MetricCard({ label, value, Icon }) {
 
 export default function AdminDashboard() {
 
-  // Administrator access
+  // Administrator sign-in (IMP-012)
 
-  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+
+  const [password, setPassword] = useState("");
+
+  // "account" (Supabase Auth) or "token" (the
+  // optional CORESTORE_ADMIN_TOKEN for development)
+  const [signInMethod, setSignInMethod] = useState(
+    authConfigured ? "account" : "token"
+  );
+
+  const [devToken, setDevToken] = useState("");
+
+  const [profile, setProfile] = useState(null);
 
   const [authorized, setAuthorized] =
     useState(false);
@@ -239,9 +264,17 @@ export default function AdminDashboard() {
 
   function clearSession() {
 
-    setToken("");
+    setPassword("");
+
+    setDevToken("");
+
+    setProfile(null);
 
     setAuthorized(false);
+
+    // End the Supabase session (in memory only)
+    supabase?.auth.signOut({ scope: "local" })
+      .catch(() => {});
 
     setLeads([]);
 
@@ -262,13 +295,29 @@ export default function AdminDashboard() {
 // 6. AUTHENTICATE AND LOAD RECORDS
 // ==========================================
 
+  // The token sent to the API for this session
+  async function currentToken() {
+
+    if (signInMethod === "token") {
+      return devToken.trim() || null;
+    }
+
+    return getAccessToken();
+
+  }
+
+  const credentialsEntered =
+    signInMethod === "token"
+      ? Boolean(devToken.trim())
+      : Boolean(email.trim() && password);
+
   async function loadRecords(event) {
 
     event?.preventDefault();
 
     if (
       requestRef.current ||
-      !token.trim()
+      (!authorized && !credentialsEntered)
     ) {
       return;
     }
@@ -283,12 +332,41 @@ export default function AdminDashboard() {
 
     try {
 
-      const [leadData, ticketData] =
+      // Sign in with Supabase Auth on first load
+      if (!authorized && signInMethod === "account") {
+
+        if (!supabase) {
+          throw new Error("AUTH_NOT_CONFIGURED");
+        }
+
+        const { error: signInError } =
+          await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+
+        setPassword("");
+
+        if (signInError) {
+          throw new Error("SIGN_IN_FAILED");
+        }
+
+      }
+
+      const token = await currentToken();
+
+      if (!token) {
+        throw new Error("API request failed: 401");
+      }
+
+      const [profileData, leadData, ticketData] =
         await Promise.all([
 
-          getLeads(token.trim()),
+          getAdminProfile(token),
 
-          getTickets(token.trim()),
+          getLeads(token),
+
+          getTickets(token),
 
         ]);
 
@@ -303,6 +381,8 @@ export default function AdminDashboard() {
 
       }
 
+      setProfile(profileData);
+
       setLeads(leadData);
 
       setTickets(ticketData);
@@ -313,7 +393,7 @@ export default function AdminDashboard() {
       try {
 
         const gapData =
-          await getKnowledgeGaps(token.trim());
+          await getKnowledgeGaps(token);
 
         setGaps(Array.isArray(gapData) ? gapData : []);
 
@@ -335,18 +415,36 @@ export default function AdminDashboard() {
 
     } catch (requestError) {
 
-      const accessDenied =
-        requestError.message?.includes("401") ||
-        requestError.message?.includes("403");
+      const message = requestError.message ?? "";
 
-      if (accessDenied || !authorized) {
+      const signInProblem = {
+        AUTH_NOT_CONFIGURED:
+          "Sign-in is not configured. Set VITE_SUPABASE_URL " +
+          "and VITE_SUPABASE_PUBLISHABLE_KEY.",
+        SIGN_IN_FAILED: "Incorrect email or password.",
+      }[message] ||
+        (signInMethod === "token" && !authorized &&
+          message.includes("401")
+          ? "Incorrect development token, or the token " +
+            "is not enabled on the backend."
+          : undefined);
+
+      const notLinked = message.includes("403");
+
+      const expired = message.includes("401");
+
+      if (signInProblem || notLinked || expired || !authorized) {
 
         clearSession();
 
         setError(
-          accessDenied
-            ? "Administrator access denied. Check your token."
-            : "Unable to connect. Check your backend and try again."
+          signInProblem ||
+          (notLinked
+            ? "Your account is not linked to a business. " +
+              "Ask the business owner to add you."
+            : expired
+              ? "Your session has expired. Please sign in again."
+              : "Unable to connect. Check your backend and try again.")
         );
 
       } else {
@@ -405,10 +503,16 @@ export default function AdminDashboard() {
       const [updateStatus, setRecords] =
         updaters[recordType];
 
+      const token = await currentToken();
+
+      if (!token) {
+        throw new Error("API request failed: 401");
+      }
+
       const updatedRecord = await updateStatus(
         recordId,
         newStatus,
-        token.trim()
+        token
       );
 
 
@@ -1241,38 +1345,140 @@ export default function AdminDashboard() {
 
             <ShieldCheck size={36} />
 
-            <h2>Administrator access</h2>
+            <h2>Sign in</h2>
 
-            <p>
+            <div
+              className="admin-signin-methods"
+              role="group"
+              aria-label="Sign-in method"
+            >
 
-              Enter your development administrator
-              token to access business records.
-
-            </p>
-
-            <label>
-
-              Administrator token
-
-              <input
-
-                type="password"
-
-                value={token}
-
-                onChange={(event) =>
-                  setToken(event.target.value)
-                }
-
-                autoComplete="off"
-
+              <button
+                type="button"
+                aria-pressed={signInMethod === "account"}
+                onClick={() => {
+                  setSignInMethod("account");
+                  setError("");
+                }}
                 disabled={busy}
+              >
+                Account
+              </button>
 
-                required
+              <button
+                type="button"
+                aria-pressed={signInMethod === "token"}
+                onClick={() => {
+                  setSignInMethod("token");
+                  setError("");
+                }}
+                disabled={busy}
+              >
+                Development token
+              </button>
 
-              />
+            </div>
 
-            </label>
+            {signInMethod === "account" ? (
+
+              <>
+
+                <p>
+
+                  Sign in with your CoreStore account
+                  to manage your business records.
+
+                </p>
+
+                <label>
+
+                  Email address
+
+                  <input
+
+                    type="email"
+
+                    value={email}
+
+                    onChange={(event) =>
+                      setEmail(event.target.value)
+                    }
+
+                    autoComplete="username"
+
+                    disabled={busy || !authConfigured}
+
+                    required
+
+                  />
+
+                </label>
+
+                <label>
+
+                  Password
+
+                  <input
+
+                    type="password"
+
+                    value={password}
+
+                    onChange={(event) =>
+                      setPassword(event.target.value)
+                    }
+
+                    autoComplete="current-password"
+
+                    disabled={busy || !authConfigured}
+
+                    required
+
+                  />
+
+                </label>
+
+              </>
+
+            ) : (
+
+              <>
+
+                <p>
+
+                  Enter the CORESTORE_ADMIN_TOKEN from the
+                  backend .env file. For local development
+                  only.
+
+                </p>
+
+                <label>
+
+                  Development token
+
+                  <input
+
+                    type="password"
+
+                    value={devToken}
+
+                    onChange={(event) =>
+                      setDevToken(event.target.value)
+                    }
+
+                    autoComplete="off"
+
+                    disabled={busy}
+
+                    required
+
+                  />
+
+                </label>
+
+              </>
+
+            )}
 
             <button
 
@@ -1281,24 +1487,31 @@ export default function AdminDashboard() {
               className="contact-action"
 
               disabled={
-                busy || !token.trim()
+                busy ||
+                (signInMethod === "account" && !authConfigured) ||
+                !credentialsEntered
               }
 
             >
 
               {busy
 
-                ? "Verifying access..."
+                ? "Signing in..."
 
-                : "Access business workspace"}
+                : "Sign in"}
 
             </button>
 
-            <p>
+            {signInMethod === "account" && !authConfigured && (
 
-              Development access only.
+              <p role="alert">
 
-            </p>
+                Account sign-in is not configured for
+                this deployment.
+
+              </p>
+
+            )}
 
           </form>
 
@@ -1317,7 +1530,13 @@ export default function AdminDashboard() {
 
               <ShieldCheck size={17} />
 
-              Administrator access granted
+              {profile
+                ? `${profile.business_name} · ${
+                    profile.auth_method === "development_token"
+                      ? "Development token"
+                      : ROLE_LABELS[profile.role] ?? profile.role
+                  }`
+                : "Signed in"}
 
             </span>
 

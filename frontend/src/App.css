@@ -982,6 +982,35 @@
   color: var(--muted);
 }
 
+.admin-signin-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.admin-signin-methods button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-signin-methods button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+}
+
+.admin-signin-methods button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .admin-login-form label {
   display: flex;
   flex-direction: column;

@@ -53,7 +53,7 @@ CoreStore Support is designed to address these challenges through a centralized 
 
 ### Business Operations Center
 
-- Protected development administrator access.
+- Individual administrator accounts (Supabase Auth), with an optional development token for local use.
 - Customer lead management.
 - Support ticket management.
 - Lead qualification workflows.
@@ -104,9 +104,40 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Create a local `.env` file using `.env.example` as a reference. Configure the required OpenAI and Supabase credentials, active business identifier and development administrator token.
+Create a local `.env` file using `.env.example` as a reference. You need:
+- your OpenAI credentials;
+- the Supabase URL, secret key and publishable key;
+- the active business identifier;
+- optionally, `CORESTORE_ADMIN_TOKEN` for development sign-in (see below).
 
-Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…`, `002_…`, `003_…`) in the Supabase SQL Editor.
+Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `004_…`) in the Supabase SQL Editor.
+
+### Administrator accounts
+
+The Business Operations Center uses Supabase Auth. Each user only sees the businesses they are a member of.
+
+1. In Supabase, go to **Authentication → Users → Add user** and create the account with an email and password.
+2. Link the account to its business in the SQL Editor:
+
+   ```sql
+   insert into public.business_members (business_id, user_id, role)
+   select '<business-id>', id, 'owner'
+   from auth.users
+   where email = '<user-email>';
+   ```
+
+   Roles are `owner`, `admin` and `agent`.
+
+3. Recommended: turn off public sign-ups under **Authentication → Sign In / Providers**, so only accounts you create can sign in. An account that isn't linked to a business can't see any data, but there's no reason to allow open registration.
+
+#### Development token
+
+For local development you can still sign in with a shared token instead of an account:
+
+1. Set `CORESTORE_ADMIN_TOKEN` in `backend/.env` to a long random value.
+2. On the sign-in form, choose **Development token** and enter that value.
+
+The token acts as the owner of `CORESTORE_BUSINESS_ID`. It uses the secret key, so row-level security does not apply. Leave it unset in any public deployment. When it is unset, only account sign-in works.
 
 Start the API:
 
@@ -172,7 +203,7 @@ Outstanding requirements include:
 - Production monitoring and deployment.
 - Independent customer validation.
 
-The current administrator interface uses a temporary shared development token. It must not be exposed through an unrestricted public deployment.
+The optional `CORESTORE_ADMIN_TOKEN` development sign-in bypasses row-level security. It must be left unset in any public deployment.
 
 ## Product Evaluation
 

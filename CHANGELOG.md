@@ -15,6 +15,13 @@ All notable development milestones for CoreStore Support are documented in this 
   - Flagged questions are recorded in the background after the response is sent. Email addresses and long numbers are redacted first.
   - The Business Operations Center has a new Knowledge Gaps tab, with the most-asked open questions at the top and statuses Open, Added to knowledge base and Dismissed. The overview shows an open-gap count.
   - Requires migration `003_knowledge_gaps.sql`.
+- IMP-012: Individual administrator accounts with Supabase Auth email and password sign-in. Adds `GET /api/admin/me`, and the dashboard shows the signed-in business and role.
+  - The shared `CORESTORE_ADMIN_TOKEN` still works as an optional development sign-in, chosen with a toggle on the sign-in form. It acts as the owner of `CORESTORE_BUSINESS_ID` and is not covered by row-level security, so leave it unset in public deployments.
+- IMP-013: Verified tenant isolation.
+  - A `business_members` table links users to businesses with the roles owner, admin and agent.
+  - Administrator API requests query the database as the signed-in user, so row-level security limits each user to their own business's leads, tickets and knowledge gaps.
+  - Members can update only the `status` column.
+  - Requires migration `004_business_members.sql`, plus the `SUPABASE_PUBLISHABLE_KEY` setting in the backend and the `VITE_SUPABASE_*` settings in the frontend.
 
 ### Proposed
 

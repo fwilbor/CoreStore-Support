@@ -1,7 +1,6 @@
 
 import logging
 import os
-import secrets
 
 from uuid import UUID
 
@@ -12,12 +11,10 @@ from fastapi import (
     Request
 )
 
-from fastapi.security import (
-    HTTPBearer,
-    HTTPAuthorizationCredentials
-)
+from auth import AdminContext, get_admin_context
 
 from business_schemas import (
+    AdminProfileResponse,
     KnowledgeGapResponse,
     KnowledgeGapUpdate,
     LeadCreate,
@@ -36,49 +33,15 @@ router = APIRouter(prefix="/api")
 
 logger = logging.getLogger("corestore.knowledge_gaps")
 
-security = HTTPBearer(auto_error=False)
-
 
 # =========================================
-# DEVELOPMENT ADMIN AUTHORIZATION
+# PUBLIC BUSINESS CONTEXT
 # =========================================
-
-def require_admin(
-    credentials: HTTPAuthorizationCredentials
-    | None = Depends(security)
-):
-
-    expected_token = os.getenv(
-        "CORESTORE_ADMIN_TOKEN"
-    )
-
-    if not expected_token:
-
-        raise HTTPException(
-            status_code=503,
-            detail="Administrator access unavailable."
-        )
-
-    if (
-        credentials is None
-        or not secrets.compare_digest(
-            credentials.credentials,
-            expected_token
-        )
-    ):
-
-        raise HTTPException(
-            status_code=401,
-            detail="Administrator access required.",
-            headers={
-                "WWW-Authenticate": "Bearer"
-            }
-        )
-
-
-# =========================================
-# BUSINESS CONTEXT
-# =========================================
+# The customer-facing assistant serves one
+# business per deployment (CORESTORE_BUSINESS_ID).
+# Administrator routes do NOT use this: their
+# business comes from the signed-in user's
+# membership (see auth.py).
 
 def get_business_id(
     request: Request
@@ -180,92 +143,6 @@ def submit_ticket(
 
 
 # =========================================
-# PROTECTED LEAD MANAGEMENT
-# =========================================
-
-@router.get(
-    "/admin/leads",
-    response_model=list[LeadResponse],
-    dependencies=[Depends(require_admin)]
-)
-def list_leads(
-    business_id: str = Depends(get_business_id)
-):
-
-    return service.get_leads(business_id)
-
-
-@router.patch(
-    "/admin/leads/{lead_id}",
-    response_model=LeadResponse,
-    dependencies=[Depends(require_admin)]
-)
-def change_lead_status(
-    lead_id: UUID,
-    payload: LeadUpdate,
-    business_id: str = Depends(get_business_id)
-):
-
-    record = service.update_lead(
-        lead_id,
-        payload,
-        business_id
-    )
-
-    if record is None:
-
-        raise HTTPException(
-            status_code=404,
-            detail="Lead not found."
-        )
-
-    return record
-
-
-# =========================================
-# PROTECTED SUPPORT TICKET MANAGEMENT
-# =========================================
-
-@router.get(
-    "/admin/tickets",
-    response_model=list[TicketResponse],
-    dependencies=[Depends(require_admin)]
-)
-def list_tickets(
-    business_id: str = Depends(get_business_id)
-):
-
-    return service.get_tickets(business_id)
-
-
-@router.patch(
-    "/admin/tickets/{ticket_id}",
-    response_model=TicketResponse,
-    dependencies=[Depends(require_admin)]
-)
-def change_ticket_status(
-    ticket_id: UUID,
-    payload: TicketUpdate,
-    business_id: str = Depends(get_business_id)
-):
-
-    record = service.update_ticket(
-        ticket_id,
-        payload,
-        business_id
-    )
-
-    if record is None:
-
-        raise HTTPException(
-            status_code=404,
-            detail="Support ticket not found."
-        )
-
-    return record
-
-
-# =========================================
 # KNOWLEDGE GAP RECORDING (IMP-017)
 # =========================================
 
@@ -308,36 +185,161 @@ def log_knowledge_gap(
 
 
 # =========================================
+# SIGNED-IN ADMINISTRATOR (IMP-012)
+# =========================================
+
+@router.get(
+    "/admin/me",
+    response_model=AdminProfileResponse
+)
+def get_admin_profile(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    business = service.get_business_summary(
+        context.db,
+        context.business_id
+    )
+
+    if business is None:
+
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this business."
+        )
+
+    return AdminProfileResponse(
+        user_id=context.user_id,
+        auth_method=context.auth_method,
+        role=context.role,
+        business_id=business["id"],
+        business_name=business["name"]
+    )
+
+
+# =========================================
+# PROTECTED LEAD MANAGEMENT
+# =========================================
+
+@router.get(
+    "/admin/leads",
+    response_model=list[LeadResponse]
+)
+def list_leads(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    return service.get_leads(
+        context.db,
+        context.business_id
+    )
+
+
+@router.patch(
+    "/admin/leads/{lead_id}",
+    response_model=LeadResponse
+)
+def change_lead_status(
+    lead_id: UUID,
+    payload: LeadUpdate,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    record = service.update_lead(
+        context.db,
+        lead_id,
+        payload,
+        context.business_id
+    )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Lead not found."
+        )
+
+    return record
+
+
+# =========================================
+# PROTECTED SUPPORT TICKET MANAGEMENT
+# =========================================
+
+@router.get(
+    "/admin/tickets",
+    response_model=list[TicketResponse]
+)
+def list_tickets(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    return service.get_tickets(
+        context.db,
+        context.business_id
+    )
+
+
+@router.patch(
+    "/admin/tickets/{ticket_id}",
+    response_model=TicketResponse
+)
+def change_ticket_status(
+    ticket_id: UUID,
+    payload: TicketUpdate,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    record = service.update_ticket(
+        context.db,
+        ticket_id,
+        payload,
+        context.business_id
+    )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Support ticket not found."
+        )
+
+    return record
+
+
+# =========================================
 # PROTECTED KNOWLEDGE GAP MANAGEMENT
 # =========================================
 
 @router.get(
     "/admin/knowledge-gaps",
-    response_model=list[KnowledgeGapResponse],
-    dependencies=[Depends(require_admin)]
+    response_model=list[KnowledgeGapResponse]
 )
 def list_knowledge_gaps(
-    business_id: str = Depends(get_business_id)
+    context: AdminContext = Depends(get_admin_context)
 ):
 
-    return service.get_knowledge_gaps(business_id)
+    return service.get_knowledge_gaps(
+        context.db,
+        context.business_id
+    )
 
 
 @router.patch(
     "/admin/knowledge-gaps/{gap_id}",
-    response_model=KnowledgeGapResponse,
-    dependencies=[Depends(require_admin)]
+    response_model=KnowledgeGapResponse
 )
 def change_knowledge_gap_status(
     gap_id: UUID,
     payload: KnowledgeGapUpdate,
-    business_id: str = Depends(get_business_id)
+    context: AdminContext = Depends(get_admin_context)
 ):
 
     record = service.update_knowledge_gap(
+        context.db,
         gap_id,
         payload,
-        business_id
+        context.business_id
     )
 
     if record is None:

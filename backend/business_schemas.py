@@ -167,6 +167,24 @@ class KnowledgeGapUpdate(BaseModel):
 
 
 # =========================================
+# SIGNED-IN ADMINISTRATOR (IMP-012)
+# =========================================
+
+class AdminProfileResponse(BaseModel):
+
+    # None when signed in with the development token
+    user_id: UUID | None
+
+    auth_method: Literal["account", "development_token"]
+
+    role: Literal["owner", "admin", "agent"]
+
+    business_id: UUID
+
+    business_name: str
+
+
+# =========================================
 # PUBLIC CREATION RECEIPT
 # =========================================
 
