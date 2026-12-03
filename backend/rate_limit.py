@@ -14,6 +14,15 @@ Limits (each can be changed in backend/.env):
   Contact forms     5 per 10 minutes per visitor
   Failed sign-ins   10 per 5 minutes per visitor
 
+/api/v1 routes, which have a visitor session,
+also count per session:
+
+  Chat messages     10 per minute per session
+                    30 per minute per visitor
+                    and business
+  Contact forms     5 per hour per session
+  New sessions      60 per 10 minutes per visitor
+
 A request over the limit gets 429 with a
 Retry-After header.
 
@@ -151,6 +160,29 @@ failed_sign_in_limiter = RateLimiter(
 )
 
 
+# Limits for /api/v1 routes with a visitor session
+
+session_chat_limiter = RateLimiter(
+    setting("CORESTORE_SESSION_CHAT_LIMIT_PER_MINUTE", 10),
+    60
+)
+
+visitor_business_chat_limiter = RateLimiter(
+    setting("CORESTORE_VISITOR_CHAT_LIMIT_PER_MINUTE", 30),
+    60
+)
+
+session_submission_limiter = RateLimiter(
+    setting("CORESTORE_SESSION_FORM_LIMIT_PER_HOUR", 5),
+    60 * 60
+)
+
+session_start_limiter = RateLimiter(
+    setting("CORESTORE_SESSION_START_LIMIT_PER_10_MINUTES", 60),
+    10 * 60
+)
+
+
 def reset_all() -> None:
 
     for limiter in (
@@ -158,6 +190,10 @@ def reset_all() -> None:
         business_chat_limiter,
         submission_limiter,
         failed_sign_in_limiter,
+        session_chat_limiter,
+        visitor_business_chat_limiter,
+        session_submission_limiter,
+        session_start_limiter,
     ):
         limiter.reset()
 

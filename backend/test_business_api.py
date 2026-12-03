@@ -7,6 +7,7 @@
 
 import os
 
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -1244,3 +1245,384 @@ def test_knowledge_gap_update_errors(client, admin_headers):
         assert invalid.status_code == 422
 
         mock_update.assert_not_called()
+
+
+# ==========================================
+# LEAD QUALIFICATION (v0.7 step 2)
+# ==========================================
+
+def qualification_record(lead_id, **changes):
+
+    return {
+        "id": str(uuid4()),
+        "business_id": BUSINESS_ID,
+        "lead_id": str(lead_id),
+        "intent": "callback",
+        "service_type": "kitchen renovation",
+        "timeline": "next month",
+        "location": None,
+        "budget": None,
+        "evidence": {
+            "timing": {
+                "points": 20, "max_points": 20,
+                "assessed": True, "note": "Timing stated.",
+                "sequence_no": 1,
+            },
+        },
+        "rule_version": "2026-12-v1",
+        "score": 80,
+        "priority": "high",
+        "missing_fields": ["location"],
+        "override_priority": None,
+        "override_reason": None,
+        "overridden_by": None,
+        "overridden_at": None,
+        "created_at": "2026-12-01T12:00:00Z",
+        **changes,
+    }
+
+
+def test_stored_records_may_have_columns_the_api_does_not_know(
+    client,
+    admin_headers
+):
+    """
+    A migration that adds a column (for example
+    conversation_id in 007) must not break the lists.
+    """
+
+    lead = {
+        **lead_record(),
+        "conversation_id": str(uuid4()),
+        "phone": "555 010 9999",
+        "source": "assistant_callback",
+        "a_future_column": "anything",
+        "qualification": None,
+    }
+
+    ticket = {
+        **ticket_record(),
+        "conversation_id": None,
+        "transcript": [],
+        "a_future_column": "anything",
+    }
+
+    with patch(
+        "business_service.get_leads", return_value=[lead]
+    ), patch(
+        "business_service.get_tickets", return_value=[ticket]
+    ):
+
+        leads = client.get("/api/admin/leads", headers=admin_headers)
+
+        tickets = client.get("/api/admin/tickets", headers=admin_headers)
+
+    assert leads.status_code == 200
+
+    assert tickets.status_code == 200
+
+    [listed] = leads.json()
+
+    assert listed["phone"] == "555 010 9999"
+
+    assert listed["source"] == "assistant_callback"
+
+    assert "a_future_column" not in listed
+
+
+def test_leads_are_listed_with_their_qualification(
+    client,
+    admin_headers
+):
+
+    scored, plain = lead_record(), lead_record()
+
+    class Database:
+
+        def __init__(self):
+            self.tables = []
+            self.filters = []
+
+        def table(self, name):
+            self.tables.append(name)
+            self.current = name
+            return self
+
+        def select(self, *_):
+            return self
+
+        def eq(self, column, value):
+            self.filters.append((self.current, column, value))
+            return self
+
+        def in_(self, column, values):
+            self.filters.append((self.current, column, values))
+            return self
+
+        def order(self, *_, **__):
+            return self
+
+        def limit(self, _):
+            return self
+
+        def execute(self):
+
+            if self.current == "leads":
+                return SimpleNamespace(data=[scored, plain])
+
+            if self.current == "tasks":
+
+                return SimpleNamespace(data=[{
+                    "id": str(uuid4()),
+                    "business_id": BUSINESS_ID,
+                    "lead_id": scored["id"],
+                    "ticket_id": None,
+                    "type": "lead_follow_up",
+                    "status": "pending",
+                    "due_at": "2026-12-01T13:00:00Z",
+                    "completed_at": None,
+                    "created_at": "2026-12-01T12:00:00Z",
+                }])
+
+            return SimpleNamespace(
+                data=[qualification_record(scored["id"])]
+            )
+
+    database = Database()
+
+    app.dependency_overrides[get_admin_context] = (
+        lambda: AdminContext(
+            user_id=ADMIN_USER_ID,
+            business_id=BUSINESS_ID,
+            role="agent",
+            db=database
+        )
+    )
+
+    response = client.get("/api/admin/leads", headers=admin_headers)
+
+    assert response.status_code == 200
+
+    first, second = response.json()
+
+    # Each lead carries its follow-up (migration 009).
+    assert first["task"]["status"] == "pending"
+
+    assert first["task"]["due_at"].startswith("2026-12-01T13:00")
+
+    assert second["task"] is None
+
+    assert ("tasks", "lead_id", [scored["id"], plain["id"]]) in (
+        database.filters
+    )
+
+    assert first["qualification"]["priority"] == "high"
+
+    assert first["qualification"]["score"] == 80
+
+    assert first["qualification"]["missing_fields"] == ["location"]
+
+    assert second["qualification"] is None
+
+    # Qualifications are read within the business only
+    assert ("lead_qualifications", "business_id", BUSINESS_ID) in (
+        database.filters
+    )
+
+    assert (
+        "lead_qualifications", "lead_id", [scored["id"], plain["id"]]
+    ) in database.filters
+
+
+def test_leads_are_listed_when_qualifications_cannot_be_read():
+
+    import business_service
+
+    lead = lead_record()
+
+    class Database:
+
+        def table(self, name):
+            self.current = name
+            return self
+
+        def select(self, *_):
+            return self
+
+        def eq(self, *_):
+            return self
+
+        def in_(self, *_):
+            return self
+
+        def order(self, *_, **__):
+            return self
+
+        def limit(self, _):
+            return self
+
+        def execute(self):
+
+            if self.current == "leads":
+                return SimpleNamespace(data=[lead])
+
+            raise RuntimeError("relation lead_qualifications does not exist")
+
+    assert business_service.get_leads(Database(), BUSINESS_ID) == [
+        {**lead, "qualification": None}
+    ]
+
+
+def test_priority_override_is_recorded_with_who_and_why(
+    client,
+    admin_headers
+):
+    """AT-10: the override is audited, the original kept."""
+
+    lead_id = uuid4()
+
+    class Database:
+
+        def table(self, name):
+            self.name = name
+            self.filters = []
+            return self
+
+        def update(self, changes):
+            self.changes = changes
+            return self
+
+        def eq(self, column, value):
+            self.filters.append((column, value))
+            return self
+
+        def execute(self):
+            return SimpleNamespace(data=[
+                qualification_record(lead_id, **self.changes)
+            ])
+
+    database = Database()
+
+    app.dependency_overrides[get_admin_context] = (
+        lambda: AdminContext(
+            user_id=ADMIN_USER_ID,
+            business_id=BUSINESS_ID,
+            role="agent",
+            db=database
+        )
+    )
+
+    response = client.patch(
+        f"/api/admin/leads/{lead_id}/qualification",
+        json={"priority": "not_fit", "reason": " Outside our area. "},
+        headers=admin_headers
+    )
+
+    assert response.status_code == 200
+
+    body = response.json()
+
+    assert body["override_priority"] == "not_fit"
+
+    assert body["override_reason"] == "Outside our area."
+
+    assert body["overridden_by"] == ADMIN_USER_ID
+
+    assert body["overridden_at"] is not None
+
+    # The calculated result is untouched
+    assert (body["priority"], body["score"]) == ("high", 80)
+
+    assert database.name == "lead_qualifications"
+
+    assert set(database.changes) == {
+        "override_priority", "override_reason",
+        "overridden_by", "overridden_at",
+    }
+
+    assert database.filters == [
+        ("lead_id", str(lead_id)),
+        ("business_id", BUSINESS_ID),
+    ]
+
+
+def test_priority_override_can_be_removed(client, admin_headers):
+
+    lead_id = uuid4()
+
+    with patch(
+        "business_service.override_lead_priority",
+        return_value=qualification_record(lead_id)
+    ) as mock_override:
+
+        response = client.patch(
+            f"/api/admin/leads/{lead_id}/qualification",
+            json={"priority": None},
+            headers=admin_headers
+        )
+
+    assert response.status_code == 200
+
+    assert response.json()["override_priority"] is None
+
+    assert mock_override.call_args.args[2].priority is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"priority": "high"},
+        {"priority": "high", "reason": "   "},
+        {"priority": None, "reason": "Changed my mind"},
+        {"priority": "urgent", "reason": "x"},
+        {"priority": "high", "reason": "x" * 501},
+        {"priority": "high", "reason": "x", "score": 100},
+        {},
+    ]
+)
+def test_invalid_priority_override(client, admin_headers, body):
+
+    with patch(
+        "business_service.override_lead_priority"
+    ) as mock_override:
+
+        response = client.patch(
+            f"/api/admin/leads/{uuid4()}/qualification",
+            json=body,
+            headers=admin_headers
+        )
+
+    assert response.status_code == 422
+
+    mock_override.assert_not_called()
+
+
+def test_priority_override_of_a_missing_lead(client, admin_headers):
+
+    with patch(
+        "business_service.override_lead_priority", return_value=None
+    ):
+
+        response = client.patch(
+            f"/api/admin/leads/{uuid4()}/qualification",
+            json={"priority": "low", "reason": "Duplicate"},
+            headers=admin_headers
+        )
+
+    assert response.status_code == 404
+
+
+def test_priority_override_needs_a_sign_in(client):
+
+    with patch(
+        "business_service.override_lead_priority"
+    ) as mock_override:
+
+        response = client.patch(
+            f"/api/admin/leads/{uuid4()}/qualification",
+            json={"priority": "low", "reason": "Duplicate"}
+        )
+
+    assert response.status_code == 401
+
+    mock_override.assert_not_called()

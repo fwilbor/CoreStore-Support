@@ -21,10 +21,16 @@ from business_routes import (
     router as business_router
 )
 
+import api_errors
+import notification_service
 import retention
 import tenant_service
+import worker
 
 from auth import development_token_blocked
+from origins import DEFAULT_ORIGINS, allowed_origins
+from public_routes import router as public_router
+from webhook_routes import router as webhook_router
 from rate_limit import limit_chat
 from tenant_service import Tenant, get_tenant
 
@@ -74,12 +80,35 @@ async def lifespan(app: FastAPI):
         if retention.job_enabled() else None
     )
 
+    # Owner alerts are sent by worker.py, a separate
+    # process. For local development the API can do
+    # it itself: CORESTORE_ALERT_WORKER=inline.
+    alert_task = None
+
+    if worker.inline_enabled():
+
+        missing = notification_service.missing_settings()
+
+        if missing:
+
+            logger.warning(
+                "Alerts are not being sent. Set in backend/.env: %s",
+                ", ".join(missing)
+            )
+
+        else:
+
+            alert_task = asyncio.create_task(worker.run_inline())
+
     print("CoreStore Support API initialized.")
 
     yield
 
     if retention_task:
         retention_task.cancel()
+
+    if alert_task:
+        alert_task.cancel()
 
     print("CoreStore Support API shutting down.")
 
@@ -104,6 +133,15 @@ app = FastAPI(
 
 app.include_router(business_router)
 
+# Version 1 of the public customer API, with
+# visitor sessions and the standard error format.
+app.include_router(public_router)
+
+# Delivery reports from the email provider.
+app.include_router(webhook_router)
+
+api_errors.install(app)
+
 
 
 # ==========================================
@@ -113,31 +151,7 @@ app.include_router(business_router)
 # Websites allowed to call this API from a browser.
 # Set CORESTORE_ALLOWED_ORIGINS (comma-separated)
 # when deploying; the default is local development.
-
-DEFAULT_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:3000"
-]
-
-
-def allowed_origins() -> list[str]:
-
-    configured = [
-        origin.strip().rstrip("/")
-        for origin in os.getenv(
-            "CORESTORE_ALLOWED_ORIGINS", ""
-        ).split(",")
-        if origin.strip()
-    ]
-
-    # "*" would let any website use the API.
-    configured = [
-        origin for origin in configured if origin != "*"
-    ]
-
-    return configured or DEFAULT_ORIGINS
-
+# See origins.py.
 
 origins = allowed_origins()
 
@@ -156,8 +170,16 @@ app.add_middleware(
         "Authorization",
         # Business choice for users in several
         # businesses (see auth.py)
-        "X-CoreStore-Business"
-    ]
+        "X-CoreStore-Business",
+        # One lead or ticket per request, even if it
+        # is sent twice (public_routes.py)
+        "Idempotency-Key",
+        # The website a widget is embedded in
+        # (origins.py)
+        "X-CoreStore-Embed-Origin"
+    ],
+
+    expose_headers=["Idempotency-Replayed", "Retry-After"]
 )
 
 

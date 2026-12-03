@@ -16,13 +16,23 @@ import {
   BookOpen,
   Building2,
   Lock,
+  Bell,
+  Code2,
 } from "lucide-react";
 
+import AlertsPanel from "./AlertsPanel";
+
 import BrandLogo from "./BrandLogo";
+
+import FollowUpTask from "./FollowUpTask";
+
+import InstallSettings from "./InstallSettings";
 
 import BusinessSettings from "./BusinessSettings";
 
 import KnowledgeManager from "./KnowledgeManager";
+import LeadQualification
+  from "./LeadQualification";
 
 import PrivacySettings from "./PrivacySettings";
 
@@ -33,6 +43,7 @@ import {
   getTickets,
   getKnowledgeGaps,
   updateLeadStatus,
+  overrideLeadPriority,
   updateTicketStatus,
   updateKnowledgeGapStatus,
   getKnowledgeDocuments,
@@ -43,6 +54,13 @@ import {
   getPrivacySettings,
   updatePrivacySettings,
   eraseCustomer,
+  updateTaskStatus,
+  getNotifications,
+  retryNotification,
+  getAlertSettings,
+  updateAlertSettings,
+  getInstallSettings,
+  updateInstallSettings,
 } from "../services/api";
 
 import {
@@ -123,6 +141,11 @@ const NAV_ITEMS = [
     Icon: Ticket,
   },
   {
+    value: "alerts",
+    label: "Alerts",
+    Icon: Bell,
+  },
+  {
     value: "gaps",
     label: "Knowledge Gaps",
     Icon: MessageCircleQuestion,
@@ -136,6 +159,11 @@ const NAV_ITEMS = [
     value: "business",
     label: "Business Profile",
     Icon: Building2,
+  },
+  {
+    value: "install",
+    label: "Website Widget",
+    Icon: Code2,
   },
   {
     value: "privacy",
@@ -299,6 +327,16 @@ export default function AdminDashboard() {
 
   const [retentionDays, setRetentionDays] = useState(null);
 
+  // Owner alerts (v0.7 step 3). alertSettings stays
+  // null when they cannot be loaded.
+  const [alerts, setAlerts] = useState([]);
+
+  const [alertSettings, setAlertSettings] = useState(null);
+
+  // Website widget and settings (v0.7 step 4).
+  // null when they cannot be loaded.
+  const [installSettings, setInstallSettings] = useState(null);
+
 
   // Dashboard interface state
 
@@ -376,6 +414,12 @@ export default function AdminDashboard() {
     setKnowledgeUnavailable(false);
 
     setRetentionDays(null);
+
+    setAlerts([]);
+
+    setAlertSettings(null);
+
+    setInstallSettings(null);
 
     setActiveTab("overview");
 
@@ -585,6 +629,54 @@ export default function AdminDashboard() {
 
       }
 
+      // Alerts are optional too (they need
+      // migration 009).
+      try {
+
+        const [alertData, alertSettingsData] =
+          await Promise.all([
+
+            getNotifications(token, selectedId),
+
+            getAlertSettings(token, selectedId),
+
+          ]);
+
+        if (
+          !Array.isArray(alertData) ||
+          !Array.isArray(alertSettingsData?.recipients)
+        ) {
+          throw new Error("Unexpected API response.");
+        }
+
+        setAlerts(alertData);
+
+        setAlertSettings(alertSettingsData);
+
+      } catch {
+
+        setAlerts([]);
+
+        setAlertSettings(null);
+
+      }
+
+      // So are the widget settings (migration 010).
+      try {
+
+        const installData =
+          await getInstallSettings(token, selectedId);
+
+        setInstallSettings(
+          typeof installData?.slug === "string" ? installData : null
+        );
+
+      } catch {
+
+        setInstallSettings(null);
+
+      }
+
       setAuthorized(true);
 
       setSuccess(
@@ -764,7 +856,7 @@ export default function AdminDashboard() {
   // Runs one edit and reports the result.
   // Returns true when the backend confirmed it.
 
-  async function runEdit(edit, successMessage) {
+  async function runEdit(edit, successMessage, conflictMessage) {
 
     if (!authorized || requestRef.current) {
       return false;
@@ -813,6 +905,7 @@ export default function AdminDashboard() {
       } else if (message.includes("409")) {
 
         setError(
+          conflictMessage ??
           "Your knowledge base has reached its limit " +
           "of 200 documents."
         );
@@ -1163,6 +1256,158 @@ export default function AdminDashboard() {
 
 
 // ==========================================
+// 9b. LEAD PRIORITY OVERRIDE (v0.7)
+// ==========================================
+// A staff member's own priority, with a reason.
+// priority null removes it.
+
+  function changeLeadPriority(leadId, priority, reason) {
+
+    return runEdit(async (token) => {
+
+      const qualification = await overrideLeadPriority(
+        leadId,
+        priority,
+        reason,
+        token,
+        businessId
+      );
+
+      setLeads((previous) =>
+        previous.map((lead) =>
+          lead.id === leadId
+            ? { ...lead, qualification }
+            : lead
+        )
+      );
+
+    }, priority
+      ? "Lead priority saved."
+      : "Calculated priority restored.");
+
+  }
+
+
+// ==========================================
+// 9c. FOLLOW-UPS AND ALERTS (v0.7 step 3)
+// ==========================================
+
+  // Mark a lead's or ticket's follow-up done, or
+  // reopen it.
+
+  function changeTaskStatus(taskId, status) {
+
+    return runEdit(async (token) => {
+
+      const task = await updateTaskStatus(
+        taskId,
+        status,
+        token,
+        businessId
+      );
+
+      const withTask = (records) =>
+        records.map((record) =>
+          record.task?.id === task.id
+            ? { ...record, task }
+            : record
+        );
+
+      setLeads(withTask);
+
+      setTickets(withTask);
+
+    }, status === "done"
+      ? "Follow-up marked done."
+      : "Follow-up reopened.");
+
+  }
+
+
+  function retryAlert(alert) {
+
+    // The alert may already have been sent.
+    if (
+      alert.state === "unknown" &&
+      !window.confirm(
+        "This alert may already have been sent. " +
+        "Send it again anyway?"
+      )
+    ) {
+      return false;
+    }
+
+    return runEdit(async (token) => {
+
+      const updated = await retryNotification(
+        alert.id,
+        token,
+        businessId
+      );
+
+      setAlerts((previous) =>
+        previous.map((existing) =>
+          existing.id === updated.id ? updated : existing
+        )
+      );
+
+    },
+    "The alert will be sent again shortly.",
+    "This alert can no longer be sent again. Refresh your records.");
+
+  }
+
+
+  function saveAlertRecipients(recipients) {
+
+    return runEdit(async (token) => {
+
+      setAlertSettings(
+        await updateAlertSettings(recipients, token, businessId)
+      );
+
+    }, "Alert recipients saved.");
+
+  }
+
+
+  function saveInstallSettings(changes) {
+
+    return runEdit(async (token) => {
+
+      setInstallSettings(
+        await updateInstallSettings(changes, token, businessId)
+      );
+
+    }, "Settings saved.");
+
+  }
+
+
+  // Which lead or ticket an alert is about, for
+  // signed-in staff only. The alert itself holds
+  // no customer details.
+
+  function describeAlertRecord(alert) {
+
+    if (alert.lead_id) {
+
+      return (
+        leads.find((lead) => lead.id === alert.lead_id)?.name ??
+        "Lead not in the current list"
+      );
+
+    }
+
+    return (
+      tickets.find((ticket) => ticket.id === alert.ticket_id)?.subject ??
+      "Ticket not in the current list"
+    );
+
+  }
+
+
+// ==========================================
 // 10. CUSTOMER LEAD MANAGEMENT
 // ==========================================
 
@@ -1229,6 +1474,18 @@ export default function AdminDashboard() {
               Received: {formatDate(lead.created_at)}
 
             </p>
+
+            <LeadQualification
+              lead={lead}
+              busy={busy}
+              onOverride={changeLeadPriority}
+            />
+
+            <FollowUpTask
+              task={lead.task}
+              busy={busy}
+              onChange={changeTaskStatus}
+            />
 
             <label>
 
@@ -1402,6 +1659,12 @@ export default function AdminDashboard() {
               Received: {formatDate(ticket.created_at)}
 
             </p>
+
+            <FollowUpTask
+              task={ticket.task}
+              busy={busy}
+              onChange={changeTaskStatus}
+            />
 
             <label>
 
@@ -2100,6 +2363,21 @@ export default function AdminDashboard() {
             {activeTab === "tickets" &&
               renderTickets()}
 
+            {activeTab === "alerts" && (
+
+              <AlertsPanel
+                alerts={alerts}
+                settings={alertSettings}
+                unavailable={alertSettings === null}
+                canEdit={canEdit}
+                busy={busy}
+                describeRecord={describeAlertRecord}
+                onRetry={retryAlert}
+                onSaveRecipients={saveAlertRecipients}
+              />
+
+            )}
+
             {activeTab === "gaps" &&
               renderKnowledgeGaps()}
 
@@ -2125,6 +2403,17 @@ export default function AdminDashboard() {
                 busy={busy}
                 onSaveRetention={saveRetention}
                 onErase={eraseCustomerRecords}
+              />
+
+            )}
+
+            {activeTab === "install" && (
+
+              <InstallSettings
+                settings={installSettings}
+                canEdit={canEdit}
+                busy={busy}
+                onSave={saveInstallSettings}
               />
 
             )}

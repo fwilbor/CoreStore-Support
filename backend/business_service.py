@@ -14,6 +14,8 @@ from database import get_database
 
 from business_schemas import (
     BusinessProfileUpdate,
+    BusinessSettingsUpdate,
+    LeadQualificationOverride,
     KnowledgeDocumentCreate,
     KnowledgeDocumentUpdate,
     KnowledgeGapUpdate,
@@ -30,12 +32,18 @@ from business_schemas import (
 
 def create_lead(
     payload: LeadCreate,
-    business_id: str
+    business_id: str,
+    conversation_id: str | None = None
 ) -> dict:
 
     data = payload.model_dump(mode="json")
 
     data["business_id"] = business_id
+
+    # The conversation the request came from
+    # (v0.7 sessions, migration 007).
+    if conversation_id is not None:
+        data["conversation_id"] = conversation_id
 
     result = (
         get_database()
@@ -72,7 +80,91 @@ def get_leads(
         .execute()
     )
 
-    return result.data
+    leads = result.data
+
+    attach_qualifications(db, business_id, leads)
+
+    attach_tasks(db, business_id, leads, "lead_id")
+
+    return leads
+
+
+def attach_qualifications(
+    db,
+    business_id: str,
+    leads: list[dict]
+) -> None:
+    """
+    Add each lead's qualification (migration 008) as
+    lead["qualification"]. Leads are still listed if
+    the qualifications cannot be read.
+    """
+
+    for lead in leads:
+        lead["qualification"] = None
+
+    if not leads:
+        return
+
+    try:
+
+        result = (
+            db
+            .table("lead_qualifications")
+            .select("*")
+            .eq("business_id", business_id)
+            .in_("lead_id", [lead["id"] for lead in leads])
+            .execute()
+        )
+
+    except Exception:
+
+        # For example before migration 008 is run.
+        return
+
+    found = {row["lead_id"]: row for row in result.data}
+
+    for lead in leads:
+        lead["qualification"] = found.get(lead["id"])
+
+
+# =========================================
+# LEAD PRIORITY OVERRIDE
+# =========================================
+
+def override_lead_priority(
+    db,
+    lead_id: UUID,
+    payload: LeadQualificationOverride,
+    business_id: str,
+    user_id: str | None
+) -> dict | None:
+    """
+    Record a staff member's own priority for a lead,
+    with who, when and why. The calculated score,
+    priority and evidence are left as they were.
+    """
+
+    removing = payload.priority is None
+
+    result = (
+        db
+        .table("lead_qualifications")
+        .update({
+            "override_priority": payload.priority,
+            "override_reason": payload.reason,
+            "overridden_by": None if removing else user_id,
+            "overridden_at": (
+                None if removing
+                else datetime.now(timezone.utc).isoformat()
+            ),
+        })
+        .eq("lead_id", str(lead_id))
+        .eq("business_id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
 
 
 # =========================================
@@ -97,10 +189,16 @@ def update_lead(
         .execute()
     )
 
-    return (
-        result.data[0]
-        if result.data else None
-    )
+    if not result.data:
+        return None
+
+    attach_qualifications(db, business_id, result.data)
+
+    # Read after the update: leaving "new" completes
+    # the follow-up (migration 009).
+    attach_tasks(db, business_id, result.data, "lead_id")
+
+    return result.data[0]
 
 
 # =========================================
@@ -109,12 +207,16 @@ def update_lead(
 
 def create_ticket(
     payload: TicketCreate,
-    business_id: str
+    business_id: str,
+    conversation_id: str | None = None
 ) -> dict:
 
     data = payload.model_dump(mode="json")
 
     data["business_id"] = business_id
+
+    if conversation_id is not None:
+        data["conversation_id"] = conversation_id
 
     result = (
         get_database()
@@ -151,7 +253,11 @@ def get_tickets(
         .execute()
     )
 
-    return result.data
+    tickets = result.data
+
+    attach_tasks(db, business_id, tickets, "ticket_id")
+
+    return tickets
 
 
 # =========================================
@@ -176,8 +282,230 @@ def update_ticket(
         .execute()
     )
 
+    if not result.data:
+        return None
+
+    attach_tasks(db, business_id, result.data, "ticket_id")
+
+    return result.data[0]
+
+
+# =========================================
+# FOLLOW-UP TASKS (v0.7 step 3)
+# =========================================
+
+def attach_tasks(
+    db,
+    business_id: str,
+    records: list[dict],
+    key: str
+) -> None:
+    """
+    Add each record's follow-up task (migration 009)
+    as record["task"]. key is "lead_id" or
+    "ticket_id". Records are still listed if the
+    tasks cannot be read.
+    """
+
+    for record in records:
+        record["task"] = None
+
+    if not records:
+        return
+
+    try:
+
+        result = (
+            db
+            .table("tasks")
+            .select("*")
+            .eq("business_id", business_id)
+            .in_(key, [record["id"] for record in records])
+            .execute()
+        )
+
+    except Exception:
+
+        # For example before migration 009 is run.
+        return
+
+    found = {row[key]: row for row in result.data}
+
+    for record in records:
+        record["task"] = found.get(record["id"])
+
+
+def get_tasks(
+    db,
+    business_id: str,
+    open_only: bool = False
+) -> list[dict]:
+    """Follow-ups, soonest due first."""
+
+    query = (
+        db
+        .table("tasks")
+        .select("*")
+        .eq("business_id", business_id)
+    )
+
+    if open_only:
+        query = query.in_("status", ["pending", "in_progress"])
+
+    result = (
+        query
+        .order("due_at")
+        .limit(200)
+        .execute()
+    )
+
+    return result.data
+
+
+def update_task(
+    db,
+    task_id: UUID,
+    status: str,
+    business_id: str
+) -> dict | None:
+
+    # The database records when and by whom a task
+    # was completed.
+    result = (
+        db
+        .table("tasks")
+        .update({"status": status})
+        .eq("id", str(task_id))
+        .eq("business_id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+# =========================================
+# OWNER ALERTS (v0.7 step 3)
+# =========================================
+
+RETRYABLE_STATES = ("failed", "bounced", "unknown")
+
+
+def get_notifications(
+    db,
+    business_id: str
+) -> list[dict]:
+
+    result = (
+        db
+        .table("notifications")
+        .select("*")
+        .eq("business_id", business_id)
+        .order("created_at", desc=True)
+        .limit(100)
+        .execute()
+    )
+
+    return result.data
+
+
+def get_notification(
+    db,
+    notification_id: UUID,
+    business_id: str
+) -> dict | None:
+
+    result = (
+        db
+        .table("notifications")
+        .select("*")
+        .eq("id", str(notification_id))
+        .eq("business_id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+def retry_notification(
+    db,
+    notification: dict,
+    business_id: str,
+    with_account: bool
+) -> bool:
+    """
+    Queue a failed, bounced or unknown alert again.
+    Returns False if it is not in one of those
+    states (or the database refuses).
+    """
+
+    if with_account:
+
+        # Checks the role and records who asked.
+        result = (
+            db
+            .rpc("retry_notification", {"target": notification["id"]})
+            .execute()
+        )
+
+        return bool(result.data)
+
+    # Development token: no signed-in user to record.
+    result = (
+        db
+        .table("notifications")
+        .update({
+            "state": "queued",
+            "attempts": 0,
+            "manual_retries": notification.get("manual_retries", 0) + 1,
+            "first_attempt_at": None,
+            "next_attempt_at": datetime.now(timezone.utc).isoformat(),
+            "error_code": None,
+            "retried_at": datetime.now(timezone.utc).isoformat(),
+        })
+        .eq("id", notification["id"])
+        .eq("business_id", business_id)
+        .in_("state", list(RETRYABLE_STATES))
+        .execute()
+    )
+
+    return bool(result.data)
+
+
+def get_alert_recipients(
+    db,
+    business_id: str
+) -> list[str] | None:
+
+    result = (
+        db
+        .table("businesses")
+        .select("notification_emails")
+        .eq("id", business_id)
+        .execute()
+    )
+
     return (
-        result.data[0]
+        result.data[0]["notification_emails"]
+        if result.data else None
+    )
+
+
+def update_alert_recipients(
+    db,
+    recipients: list[str],
+    business_id: str
+) -> list[str] | None:
+
+    result = (
+        db
+        .table("businesses")
+        .update({"notification_emails": recipients})
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return (
+        result.data[0]["notification_emails"]
         if result.data else None
     )
 
@@ -434,6 +762,58 @@ def get_business_profile(
 def update_business_profile(
     db,
     payload: BusinessProfileUpdate,
+    business_id: str
+) -> dict | None:
+
+    data = payload.model_dump(
+        mode="json",
+        exclude_unset=True
+    )
+
+    data["updated_at"] = (
+        datetime.now(timezone.utc).isoformat()
+    )
+
+    result = (
+        db
+        .table("businesses")
+        .update(data)
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+# =========================================
+# WEBSITE WIDGET AND SETTINGS (v0.7 step 4)
+# =========================================
+
+BUSINESS_SETTINGS_COLUMNS = (
+    "slug,allowed_origins,widget_accent_color,widget_greeting,"
+    "timezone,service_areas,follow_up_hours"
+)
+
+
+def get_business_settings(
+    db,
+    business_id: str
+) -> dict | None:
+
+    result = (
+        db
+        .table("businesses")
+        .select(BUSINESS_SETTINGS_COLUMNS)
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+def update_business_settings(
+    db,
+    payload: BusinessSettingsUpdate,
     business_id: str
 ) -> dict | None:
 

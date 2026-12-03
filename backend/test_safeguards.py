@@ -482,6 +482,8 @@ def test_daily_job_survives_a_failed_clean_up():
 
     with patch(
         "retention.purge_expired_records", failing_purge
+    ), patch(
+        "retention.purge_expired_conversations", return_value=0
     ), patch("retention.asyncio.sleep", fake_sleep):
 
         with pytest.raises(asyncio.CancelledError):

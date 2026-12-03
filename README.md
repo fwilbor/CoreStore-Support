@@ -110,7 +110,7 @@ Create a local `.env` file using `.env.example` as a reference. You need:
 - the active business identifier;
 - optionally, `CORESTORE_ADMIN_TOKEN` for development sign-in (see below).
 
-Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `006_…`) in the Supabase SQL Editor.
+Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `010_…`) in the Supabase SQL Editor.
 
 ### Administrator accounts
 
@@ -145,6 +145,30 @@ Start the API:
 python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+### Owner alerts
+
+Each new lead and support ticket queues an email alert (migration `009_…`). Alerts are sent through [Resend](https://resend.com) by a separate process:
+
+1. In Resend, verify a sending domain and create an API key.
+2. In `backend/.env`, set `RESEND_API_KEY`, `CORESTORE_ALERT_FROM` (an address on that domain) and `CORESTORE_DASHBOARD_URL`.
+3. From the backend directory, with the virtual environment activated, run:
+
+```bash
+python worker.py
+```
+
+For local development you can skip the second process: set `CORESTORE_ALERT_WORKER=inline` and the API sends alerts itself. Until the settings are filled in, alerts wait in the queue and the Alerts tab says so.
+
+### Website widget
+
+A business adds its assistant to its own website with one line, shown ready to copy in the **Website Widget** tab of the Business Operations Center:
+
+```html
+<script src="https://YOUR-CORESTORE-ADDRESS/widget.js" data-business="your-business-slug" async></script>
+```
+
+In local development the address is `http://localhost:5173`. List the business's website under **Websites allowed to show the assistant** in the same tab before going live.
+
 ### Frontend
 
 From the project root in a separate terminal:
@@ -172,7 +196,7 @@ From the backend directory with the Python virtual environment activated:
 python -m pytest -q
 ```
 
-Current result: 203 passed.
+Current result: 505 passed.
 
 - The API tests use mocked OpenAI and Supabase, so they never reach the real services.
 - `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.

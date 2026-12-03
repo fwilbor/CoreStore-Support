@@ -120,7 +120,7 @@ def test_migrations_and_security_rules(psql):
 
     migrations = migration_files()
 
-    assert len(migrations) >= 6
+    assert len(migrations) >= 10
 
     # Every migration applies cleanly, in order.
     for migration in migrations:

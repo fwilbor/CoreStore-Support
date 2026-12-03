@@ -36,13 +36,45 @@ def isolated_tenants(monkeypatch):
 
     monkeypatch.setenv("CORESTORE_RETENTION_JOB", "off")
 
+    monkeypatch.setenv(
+        "CORESTORE_SESSION_SECRET",
+        "test-session-secret-0123456789abcdef"
+    )
+
     monkeypatch.delenv("CORESTORE_ENV", raising=False)
+
+    # No test sends a real email or starts the alert
+    # worker, whatever backend/.env says.
+    for name in (
+        "RESEND_API_KEY",
+        "RESEND_WEBHOOK_SECRET",
+        "CORESTORE_ALERT_FROM",
+        "CORESTORE_ALERT_WORKER",
+        "CORESTORE_DASHBOARD_URL",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
     monkeypatch.delenv("CORESTORE_TRUSTED_PROXIES", raising=False)
 
+    # No test may reach the real database. Tests that
+    # need one patch in a stand-in of their own.
+    blocked = RuntimeError("Database blocked in tests.")
+
     with patch(
-        "tenant_service.get_database",
-        side_effect=RuntimeError("Database blocked in tests.")
+        "tenant_service.get_database", side_effect=blocked
+    ), patch(
+        "retention.get_database", side_effect=blocked
+    ), patch(
+        "sessions.get_database", side_effect=blocked
+    ), patch(
+        "intake_service.get_database", side_effect=blocked
+    ), patch(
+        "business_service.get_database", side_effect=blocked
+    ), patch(
+        "notification_service.get_database", side_effect=blocked
+    ), patch(
+        "notification_service.httpx.post",
+        side_effect=AssertionError("Real email is forbidden in tests.")
     ):
         yield
 

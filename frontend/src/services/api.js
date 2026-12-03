@@ -13,21 +13,20 @@ const API_URL = (
 
 
 // Which business the customer workspace is for.
-// Add ?business=<business id> to the page address
-// to serve a business other than the deployment's
-// default (sent as X-CoreStore-Business).
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Add ?business=<slug> to the page address to serve
+// a business other than the deployment's default.
+// A business ID also works in place of the slug.
 
 const requestedBusiness = new URLSearchParams(
   window.location.search
 ).get("business");
 
-const PUBLIC_HEADERS =
-  requestedBusiness && UUID_PATTERN.test(requestedBusiness)
-    ? { "X-CoreStore-Business": requestedBusiness }
-    : {};
+const BUSINESS_LOCATOR =
+  requestedBusiness && /^[a-z0-9-]{3,60}$/i.test(requestedBusiness)
+    ? requestedBusiness.toLowerCase()
+    : "default";
+
+const PUBLIC_API = `/api/v1/public/${BUSINESS_LOCATOR}`;
 
 
 // 2. REUSABLE HTTP REQUEST FUNCTION
@@ -47,9 +46,25 @@ async function request(endpoint, options = {}) {
 
   if (!response.ok) {
 
-    throw new Error(
+    const error = new Error(
       `API request failed: ${response.status}`
     );
+
+    error.status = response.status;
+
+    // /api/v1 errors carry a code, for example
+    // PROPOSAL_INVALID or RATE_LIMITED.
+    try {
+
+      error.code = (await response.json())?.error?.code;
+
+    } catch {
+
+      // Not JSON: the status is enough.
+
+    }
+
+    throw error;
 
   }
 
@@ -71,30 +86,138 @@ export function getHealth(signal) {
 }
 
 
-// Retrieve business information
+// ==========================================
+// 3b. VISITOR SESSION (v0.7)
+// ==========================================
+//
+// The customer workspace opens a session with the
+// business. The server keeps the conversation and
+// uses its own copy for context, so no chat history
+// is sent from the browser.
+//
+// The session token is held in memory only. A
+// session ends after 30 minutes without a message;
+// the next request then opens a new one.
 
-export function getBusiness(signal) {
+let sessionToken = null;
 
-  return request("/api/business", {
-    headers: PUBLIC_HEADERS,
-    signal,
+
+// The website widget (v0.7 step 4) reports which
+// website it is embedded in, so the server can
+// check it against the business's allowed websites.
+// null = not embedded.
+
+let embedOrigin = null;
+
+export function setEmbedOrigin(origin) {
+
+  embedOrigin = origin;
+
+}
+
+function embedHeaders() {
+
+  return embedOrigin
+    ? { "X-CoreStore-Embed-Origin": embedOrigin }
+    : {};
+
+}
+
+
+// What the widget shows before it is opened: the
+// business's name, colour and greeting. Opens no
+// session.
+
+export function getWidgetConfig(signal) {
+
+  return request(`${PUBLIC_API}/widget`, {
+
+    method: "GET",
+
+    headers: embedHeaders(),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
   });
 
 }
 
 
-// Submit a customer question to AI, with earlier
-// turns so follow-up questions keep their context
+// Open a session. Returns the business profile
+// and the AI notice shown to customers.
 
-export function sendMessage(question, history = []) {
+export async function startSession(signal) {
 
-  return request("/api/chat", {
+  const session = await request(`${PUBLIC_API}/sessions`, {
 
     method: "POST",
 
-    headers: PUBLIC_HEADERS,
+    headers: embedHeaders(),
 
-    body: JSON.stringify({ question, history }),
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+  sessionToken = session.session_token;
+
+  return session;
+
+}
+
+
+// Send a request with the session token. If the
+// session has ended, open a new one and try once
+// more.
+
+async function sessionRequest(endpoint, options) {
+
+  if (!sessionToken) {
+    await startSession();
+  }
+
+  const send = () =>
+    request(`${PUBLIC_API}${endpoint}`, {
+      ...options,
+      headers: {
+        ...options.headers,
+        Authorization: `Bearer ${sessionToken}`,
+      },
+    });
+
+  try {
+
+    return await send();
+
+  } catch (error) {
+
+    if (!error.message?.includes("401")) {
+      throw error;
+    }
+
+    await startSession();
+
+    return send();
+
+  }
+
+}
+
+
+// Submit a customer question to AI. Follow-up
+// questions keep their context on the server.
+
+export function sendMessage(question) {
+
+  return sessionRequest("/chat", {
+
+    method: "POST",
+
+    body: JSON.stringify({
+      // The same ID is reused if this message is
+      // sent again, so it is answered only once.
+      message_id: crypto.randomUUID(),
+      question,
+    }),
 
     signal: AbortSignal.timeout(90000),
 
@@ -108,15 +231,23 @@ export function sendMessage(question, history = []) {
 // ==========================================
 
 
-// Create a customer lead
+// A lead or ticket is sent with a request key
+// (Idempotency-Key). If the same request is sent
+// twice, for example after a double click or a lost
+// connection, the server creates one record and
+// returns the same receipt.
 
-export function createLead(payload) {
 
-  return request("/api/leads", {
+// Create a customer lead. payload.proposal_id, when
+// present, attaches what the assistant understood.
+
+export function createLead(payload, requestKey) {
+
+  return sessionRequest("/leads", {
 
     method: "POST",
 
-    headers: PUBLIC_HEADERS,
+    headers: { "Idempotency-Key": requestKey },
 
     body: JSON.stringify(payload),
 
@@ -127,15 +258,16 @@ export function createLead(payload) {
 }
 
 
-// Create a support ticket
+// Create a support ticket. With attach_transcript,
+// the server attaches its own copy of the chat.
 
-export function createTicket(payload) {
+export function createTicket(payload, requestKey) {
 
-  return request("/api/tickets", {
+  return sessionRequest("/tickets", {
 
     method: "POST",
 
-    headers: PUBLIC_HEADERS,
+    headers: { "Idempotency-Key": requestKey },
 
     body: JSON.stringify(payload),
 
@@ -217,6 +349,35 @@ export function updateLeadStatus(
     headers: adminHeaders(token, businessId),
 
     body: JSON.stringify({ status }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Set or remove a staff member's own priority for
+// a lead. priority null removes it. The calculated
+// priority is kept either way.
+
+export function overrideLeadPriority(
+  id,
+  priority,
+  reason,
+  token,
+  businessId
+) {
+
+  return request(`/api/admin/leads/${id}/qualification`, {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(
+      priority ? { priority, reason } : { priority: null }
+    ),
 
     signal: AbortSignal.timeout(15000),
 
@@ -487,6 +648,136 @@ export function eraseCustomer(email, token, businessId) {
     headers: adminHeaders(token, businessId),
 
     body: JSON.stringify({ email, confirm: true }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// FOLLOW-UPS AND OWNER ALERTS (v0.7 step 3)
+// ==========================================
+
+// Mark a follow-up done, or reopen it
+
+export function updateTaskStatus(id, status, token, businessId) {
+
+  return request(`/api/admin/tasks/${id}`, {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify({ status }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// What happened to each owner alert
+
+export function getNotifications(token, businessId) {
+
+  return request("/api/admin/notifications", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Send a failed, bounced or unknown alert again
+
+export function retryNotification(id, token, businessId) {
+
+  return request(`/api/admin/notifications/${id}/retry`, {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Who receives alerts, and whether sending is set up
+
+export function getAlertSettings(token, businessId) {
+
+  return request("/api/admin/alert-settings", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updateAlertSettings(recipients, token, businessId) {
+
+  return request("/api/admin/alert-settings", {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify({ recipients }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// WEBSITE WIDGET AND SETTINGS (v0.7 step 4)
+// ==========================================
+
+// Public slug, allowed websites, widget colour and
+// greeting, timezone, working hours, service areas
+
+export function getInstallSettings(token, businessId) {
+
+  return request("/api/admin/settings", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updateInstallSettings(changes, token, businessId) {
+
+  return request("/api/admin/settings", {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(changes),
 
     signal: AbortSignal.timeout(15000),
 

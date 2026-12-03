@@ -9,10 +9,15 @@ not need a database round trip every time.
 
 Which business a public request is for:
 
-1. the X-CoreStore-Business header, if sent
-   (a website embedding the assistant);
-2. otherwise CORESTORE_BUSINESS_ID, the default
-   business for this deployment.
+* /api/v1 routes: the locator in the address,
+  /api/v1/public/{locator}/... The locator is the
+  business's slug, its ID, or "default" for the
+  deployment's default business. A locator finds a
+  business; it is never proof of permission.
+* Older routes: the X-CoreStore-Business header,
+  or the default business (CORESTORE_BUSINESS_ID).
+
+Inactive businesses are treated as not found.
 
 Reliability:
 
@@ -27,6 +32,7 @@ Reliability:
 import json
 import logging
 import os
+import re
 import time
 
 from dataclasses import dataclass
@@ -58,8 +64,15 @@ MAX_PUBLISHED_DOCUMENTS = 200
 PROFILE_COLUMNS = (
     "id,name,industry,description,products_and_services,"
     "business_hours,contact_email,website,pricing_policy,"
-    "tone,escalation_policy"
+    "tone,escalation_policy,"
+    "slug,active,timezone,allowed_origins,service_areas,"
+    "widget_accent_color,widget_greeting"
 )
+
+# The deployment's default business
+DEFAULT_LOCATOR = "default"
+
+SLUG_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 DOCUMENT_COLUMNS = "ref,category,title,keywords,content"
 
@@ -75,6 +88,25 @@ class Tenant:
 
     # Same shape as knowledge_base.json
     knowledge_base: dict
+
+    # Public address and settings (migration 007)
+    slug: str | None = None
+
+    timezone: str = "UTC"
+
+    # Websites allowed to embed the assistant.
+    # Empty = not restricted.
+    allowed_origins: tuple[str, ...] = ()
+
+    # Places the business serves (migration 008).
+    # Empty = not configured.
+    service_areas: tuple[str, ...] = ()
+
+    # Website widget appearance (migration 010).
+    # None = the standard colour and welcome.
+    accent_color: str | None = None
+
+    greeting: str | None = None
 
 
 class TenantNotFound(Exception):
@@ -149,6 +181,9 @@ def fetch_tenant(business_id: str) -> Tenant:
 
     row = profile[0]
 
+    if not row["active"]:
+        raise TenantNotFound(business_id)
+
     documents = (
         database
         .table("knowledge_documents")
@@ -191,8 +226,33 @@ def fetch_tenant(business_id: str) -> Tenant:
     return Tenant(
         business_id=business_id,
         business=business,
-        knowledge_base=knowledge_base
+        knowledge_base=knowledge_base,
+        slug=row["slug"],
+        timezone=row["timezone"],
+        allowed_origins=tuple(
+            origin.rstrip("/")
+            for origin in row["allowed_origins"]
+        ),
+        service_areas=tuple(row.get("service_areas") or ()),
+        accent_color=row.get("widget_accent_color"),
+        greeting=row.get("widget_greeting")
     )
+
+
+def fetch_business_id(slug: str) -> str | None:
+    """The ID of the active business with this slug."""
+
+    result = (
+        get_database()
+        .table("businesses")
+        .select("id")
+        .eq("slug", slug)
+        .eq("active", True)
+        .execute()
+        .data
+    )
+
+    return result[0]["id"] if result else None
 
 
 # =========================================
@@ -204,9 +264,15 @@ def fetch_tenant(business_id: str) -> Tenant:
 _cache: dict[str, tuple[float, Tenant | None]] = {}
 
 
+# slug -> (expires_at, business_id or None)
+_slugs: dict[str, tuple[float, str | None]] = {}
+
+
 def clear_cache() -> None:
 
     _cache.clear()
+
+    _slugs.clear()
 
 
 def invalidate(business_id: str) -> None:
@@ -285,6 +351,84 @@ def load_tenant(business_id: str) -> Tenant:
     _remember(business_id, tenant)
 
     return tenant
+
+
+# =========================================
+# FIND A TENANT BY ITS PUBLIC LOCATOR
+# =========================================
+
+def resolve_slug(slug: str) -> str:
+    """The business ID for a slug, cached like tenants."""
+
+    cached = _slugs.get(slug)
+
+    if cached and cached[0] > time.monotonic():
+
+        if cached[1] is None:
+            raise TenantNotFound(slug)
+
+        return cached[1]
+
+    try:
+
+        business_id = fetch_business_id(slug)
+
+    except Exception as error:
+
+        logger.warning(
+            "Slug could not be looked up: %s",
+            type(error).__name__
+        )
+
+        if cached and cached[1] is not None:
+            return cached[1]
+
+        raise TenantUnavailable(slug) from error
+
+    if len(_slugs) >= MAX_CACHED_TENANTS:
+        _slugs.clear()
+
+    _slugs[slug] = (
+        time.monotonic() + CACHE_SECONDS,
+        business_id
+    )
+
+    if business_id is None:
+        raise TenantNotFound(slug)
+
+    return business_id
+
+
+def load_tenant_by_locator(locator: str) -> Tenant:
+    """
+    Find a business by slug, ID or "default".
+
+    Raises TenantNotFound or TenantUnavailable.
+    """
+
+    locator = locator.strip().lower()
+
+    if locator == DEFAULT_LOCATOR:
+
+        business_id = default_business_id()
+
+        if business_id is None:
+            raise TenantUnavailable(locator)
+
+        return load_tenant(business_id)
+
+    try:
+
+        return load_tenant(str(UUID(locator)))
+
+    except ValueError:
+
+        pass
+
+    if not SLUG_PATTERN.fullmatch(locator) or len(locator) > 60:
+        raise TenantNotFound(locator)
+
+    return load_tenant(resolve_slug(locator))
 
 
 # =========================================

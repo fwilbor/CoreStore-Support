@@ -32,15 +32,26 @@ from business_schemas import (
     KnowledgeGapResponse,
     KnowledgeGapUpdate,
     LeadCreate,
+    LeadQualificationOverride,
+    LeadQualificationResponse,
     LeadResponse,
     LeadUpdate,
     TicketCreate,
     TicketResponse,
     TicketUpdate,
-    CreationReceipt
+    CreationReceipt,
+    AlertSettingsResponse,
+    AlertSettingsUpdate,
+    BusinessSettingsResponse,
+    BusinessSettingsUpdate,
+    NotificationResponse,
+    TaskResponse,
+    TaskUpdate
 )
 
 import business_service as service
+
+import notification_service
 
 import tenant_service
 
@@ -305,6 +316,55 @@ def change_lead_status(
     return record
 
 
+@router.patch(
+    "/admin/leads/{lead_id}/qualification",
+    response_model=LeadQualificationResponse
+)
+def override_lead_priority(
+    lead_id: UUID,
+    payload: LeadQualificationOverride,
+    context: AdminContext = Depends(get_admin_context)
+):
+    """
+    Any member may set their own priority for a lead,
+    with a reason. The calculated one is kept.
+    """
+
+    try:
+
+        record = service.override_lead_priority(
+            context.db,
+            lead_id,
+            payload,
+            context.business_id,
+            context.user_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to update the lead's priority."
+        )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Lead qualification not found."
+        )
+
+    logger.info(
+        "Lead priority override: business=%s lead=%s by=%s priority=%s",
+        context.business_id,
+        lead_id,
+        context.user_id or context.auth_method,
+        payload.priority
+    )
+
+    return record
+
+
 # =========================================
 # PROTECTED SUPPORT TICKET MANAGEMENT
 # =========================================
@@ -348,6 +408,254 @@ def change_ticket_status(
         )
 
     return record
+
+
+# =========================================
+# FOLLOW-UP TASKS (v0.7 step 3)
+# =========================================
+# A task is created by the database with each lead
+# and ticket (migration 009). Any member may change
+# its status.
+
+@router.get(
+    "/admin/tasks",
+    response_model=list[TaskResponse]
+)
+def list_tasks(
+    open_only: bool = False,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        return service.get_tasks(
+            context.db,
+            context.business_id,
+            open_only
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load follow-ups."
+        )
+
+
+@router.patch(
+    "/admin/tasks/{task_id}",
+    response_model=TaskResponse
+)
+def change_task_status(
+    task_id: UUID,
+    payload: TaskUpdate,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        record = service.update_task(
+            context.db,
+            task_id,
+            payload.status,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to update the follow-up."
+        )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Follow-up not found."
+        )
+
+    return record
+
+
+# =========================================
+# OWNER ALERTS (v0.7 step 3)
+# =========================================
+# Members see what happened to each alert. Owners
+# and administrators choose who receives alerts and
+# may send a failed one again.
+
+alerts_logger = logging.getLogger("corestore.alerts")
+
+
+@router.get(
+    "/admin/notifications",
+    response_model=list[NotificationResponse]
+)
+def list_notifications(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        return service.get_notifications(
+            context.db,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load alerts."
+        )
+
+
+@router.post(
+    "/admin/notifications/{notification_id}/retry",
+    response_model=NotificationResponse,
+    status_code=202
+)
+def retry_notification(
+    notification_id: UUID,
+    context: AdminContext = Depends(get_admin_context)
+):
+    """Queue a failed, bounced or unknown alert again."""
+
+    require_editor(context)
+
+    try:
+
+        notification = service.get_notification(
+            context.db,
+            notification_id,
+            context.business_id
+        )
+
+        if notification is None:
+
+            raise HTTPException(
+                status_code=404,
+                detail="Alert not found."
+            )
+
+        queued = service.retry_notification(
+            context.db,
+            notification,
+            context.business_id,
+            with_account=context.auth_method == "account"
+        )
+
+        if not queued:
+
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Only an alert that failed, bounced or has an "
+                    "unknown result can be sent again."
+                )
+            )
+
+        record = service.get_notification(
+            context.db,
+            notification_id,
+            context.business_id
+        )
+
+    except HTTPException:
+
+        raise
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to send the alert again."
+        )
+
+    alerts_logger.info(
+        "Alert retry requested: business=%s alert=%s by=%s was=%s",
+        context.business_id,
+        notification_id,
+        context.user_id or context.auth_method,
+        notification["state"]
+    )
+
+    return record
+
+
+@router.get(
+    "/admin/alert-settings",
+    response_model=AlertSettingsResponse
+)
+def get_alert_settings(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        recipients = service.get_alert_recipients(
+            context.db,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load alert settings."
+        )
+
+    if recipients is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Business not found."
+        )
+
+    return AlertSettingsResponse(
+        recipients=recipients,
+        sending_configured=not notification_service.missing_settings()
+    )
+
+
+@router.patch(
+    "/admin/alert-settings",
+    response_model=AlertSettingsResponse
+)
+def change_alert_settings(
+    payload: AlertSettingsUpdate,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    require_editor(context)
+
+    try:
+
+        recipients = service.update_alert_recipients(
+            context.db,
+            payload.recipients,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to save alert settings."
+        )
+
+    if recipients is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Business not found."
+        )
+
+    return AlertSettingsResponse(
+        recipients=recipients,
+        sending_configured=not notification_service.missing_settings()
+    )
 
 
 # =========================================
@@ -560,6 +868,86 @@ def change_business_profile(
             detail="Business not found."
         )
 
+    tenant_service.invalidate(context.business_id)
+
+    return record
+
+
+# =========================================
+# WEBSITE WIDGET AND SETTINGS (v0.7 step 4)
+# =========================================
+# The business's public address, the websites that
+# may embed its assistant, how the widget looks, and
+# the timezone, working hours and service areas used
+# for follow-ups and lead scoring.
+
+@router.get(
+    "/admin/settings",
+    response_model=BusinessSettingsResponse
+)
+def get_business_settings(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        record = service.get_business_settings(
+            context.db,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load settings."
+        )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Business not found."
+        )
+
+    return record
+
+
+@router.patch(
+    "/admin/settings",
+    response_model=BusinessSettingsResponse
+)
+def change_business_settings(
+    payload: BusinessSettingsUpdate,
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    require_editor(context)
+
+    try:
+
+        record = service.update_business_settings(
+            context.db,
+            payload,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to save settings."
+        )
+
+    if record is None:
+
+        raise HTTPException(
+            status_code=404,
+            detail="Business not found."
+        )
+
+    # The assistant and the widget use the new
+    # settings at once.
     tenant_service.invalidate(context.business_id)
 
     return record

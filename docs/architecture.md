@@ -58,6 +58,10 @@ The frontend communicates with FastAPI through a centralized API service module.
 | main.py | FastAPI application and route registration |
 | tenant_service.py | Per-business profile and knowledge loading, cache and fallback |
 | auth.py | Administrator sign-in, memberships and business choice |
+| public_routes.py | Version 1 public customer API (`/api/v1/public/{slug}/…`) |
+| sessions.py | Visitor session tokens and the server-side conversation store |
+| api_errors.py | Standard error format and request IDs for `/api/v1` |
+| origins.py | Websites allowed to call the API and to open sessions |
 | rate_limit.py | Rate limits for chat, contact forms and failed sign-ins |
 | retention.py | Daily deletion of expired customer records |
 | assistant.py | OpenAI interaction and response generation |
@@ -167,7 +171,18 @@ erDiagram
 | PATCH | /api/admin/privacy | Owner or administrator role |
 | POST | /api/admin/customers/erase | Owner or administrator role |
 
-Public endpoints accept an optional `X-CoreStore-Business` header naming the business. Without it, the default business (`CORESTORE_BUSINESS_ID`) is used.
+The older public endpoints above accept an optional `X-CoreStore-Business` header naming the business. Without it, the default business (`CORESTORE_BUSINESS_ID`) is used. They remain for local development.
+
+Version 1 public endpoints (used by the customer workspace):
+
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | /api/v1/public/{slug}/sessions | Public |
+| POST | /api/v1/public/{slug}/chat | Visitor session |
+| POST | /api/v1/public/{slug}/leads | Visitor session |
+| POST | /api/v1/public/{slug}/tickets | Visitor session |
+
+A visitor session is a signed, short-lived token tied to one business and one conversation. The conversation is stored in Postgres and is the only source of chat context.
 
 ## 8. Security Architecture
 
@@ -184,6 +199,9 @@ The current development implementation includes:
 - Business-specific query filtering is kept in application code as a second layer.
 - The privileged secret key is stored only on the backend and is used only for public customer submissions and token verification.
 - No direct browser database access.
+- Visitor sessions (v0.7): signed tokens bound to a business and a conversation, 30 minutes idle and 24 hours absolute. A token is refused at any other business's address.
+- Conversations are stored server-side, readable only by the backend, and deleted after expiry. Browser-supplied history is not accepted by `/api/v1`.
+- Each business can list the websites allowed to open sessions. This is a signal against abuse, not authentication.
 - Rate limits on chat, contact forms and failed sign-ins, held in the backend process's memory (IMP-014).
 - Per-business retention period with a daily clean-up, and customer erasure by email address (IMP-014).
 - The development token is refused when `CORESTORE_ENV=production`.
@@ -200,7 +218,7 @@ The customer-facing API serves any business named in the `X-CoreStore-Business` 
 - 19 automated business API tests.
 - 20 manual MVE acceptance scenarios.
 - Mocked external dependencies for business API testing.
-- Database security tests: every migration is applied to a temporary local Postgres, followed by 78 checks of tenant isolation, role permissions, versioning, deletion and retention (`test_database_security.py`).
+- Database security tests: every migration is applied to a temporary local Postgres, followed by about 250 checks of tenant isolation, role permissions, versioning, deletion, retention, conversations, intake, and the alert queue and follow-up tasks (`test_database_security.py`).
 - Manual Supabase integration verification.
 - Browser-based customer and administrator workflow verification.
 

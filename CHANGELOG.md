@@ -45,6 +45,54 @@ All notable development milestones for CoreStore Support are documented in this 
 
 - v0.7 spec FR-05: the "attach chat transcript" box on the human assistance form is now unchecked by default.
 
+- v0.7 step 1: visitor sessions and server-side conversations.
+  - New public API under `/api/v1/public/{slug}/…` (`sessions`, `chat`, `leads`, `tickets`). A visitor opens a session and gets a signed token tied to one business and one conversation. Sessions end after 30 minutes without a message, or after 24 hours.
+  - Conversations are stored on the server. The assistant's context comes from the server's copy, so a browser can no longer supply earlier turns. Conversations are deleted after they expire.
+  - A message sent twice is answered once: the original answer is returned without another OpenAI request.
+  - Ticket transcripts are attached from the server's copy when the customer chooses to share them.
+  - Each business has a public slug, an active flag, a timezone and a list of websites allowed to open sessions.
+  - Extra rate limits per session: 10 chat messages a minute, 5 contact requests an hour.
+  - `/api/v1` errors use one format with a stable code and a request ID. Every response carries `X-Request-ID`.
+  - The customer workspace now uses sessions. `?business=` takes a slug (a business ID still works).
+  - Fixed: the customer workspace refused to load for any business other than the default, because it compared the business name with the health check.
+  - The earlier `/api/...` routes are unchanged.
+  - Requires migration `007_public_sessions.sql`.
+
+- v0.7 step 2: intelligent intake.
+  - The assistant's answer now carries an intent, the facts the customer stated (what they want, when, where, budget) and proposed actions. A fact is kept only when it is a word-for-word quote from a message the customer sent, so what wasn't said stays unknown.
+  - Callback proposals: when a customer wants to buy, book or be contacted, the chat offers **Review callback request**. The form opens with the details already filled in, the customer edits and confirms, and gets a receipt. The assistant can't create anything itself. A proposal lasts 15 minutes and works once.
+  - Lead qualification: each lead gets a score and a priority (high, medium, low or not enough information) from fixed, versioned rules, with the evidence for each criterion. The AI model does not score. Staff can set their own priority with a reason; the calculated one is kept.
+  - Leads gain an optional phone number and a source (contact form or callback requested in chat).
+  - Duplicate protection: `/api/v1` leads and tickets need an `Idempotency-Key` header. The same request sent twice creates one record and returns the same receipt; the same key with a different body gets `409`.
+  - Leads and tickets from the public API are each created in one database transaction, together with their qualification and consent records.
+  - Consent is recorded as separate events: contact, transcript sharing, and an optional marketing choice on the lead form (off by default).
+  - Token use is recorded for each chat message, per business.
+  - New endpoint: `PATCH /api/admin/leads/{id}/qualification`.
+  - Fixed: the Leads and Tickets lists in the Operations Center would have failed after migration 007, because the API rejected the new `conversation_id` column when reading stored records.
+  - Tests can no longer reach the real database by accident.
+  - Requires migration `008_intelligent_intake.sql`.
+
+- v0.7 step 3: owner alerts and follow-up tasks.
+  - Every new lead and support ticket gets a follow-up task and an owner alert, saved by the database in the same transaction as the lead or ticket. This covers the older `/api/leads` and `/api/tickets` routes too.
+  - A task is due after a number of working minutes that depends on the lead's priority, counted inside the business's working hours and timezone. Moving a lead off "New" or a ticket off "Open" completes it. Staff can mark it done or reopen it.
+  - Alert emails are sent through Resend by a separate worker (`python worker.py`). An email links to the dashboard and never contains the customer's details.
+  - An alert is sent once: workers claim alerts with a lease, an interrupted send is recovered with the same send key, and attempts are limited to 5. After that an alert is Failed, or Unknown if it may have been sent.
+  - New Alerts tab in the Business Operations Center: delivery state of each alert, who receives alerts, and **Send again** for owners and administrators. Lead and ticket cards show when the follow-up is due.
+  - Optional Resend webhook (`POST /api/v1/webhooks/resend`) for Delivered and Bounced states, with signature and age checks.
+  - New endpoints: `GET /api/admin/tasks`, `PATCH /api/admin/tasks/{id}`, `GET /api/admin/notifications`, `POST /api/admin/notifications/{id}/retry`, `GET/PATCH /api/admin/alert-settings`.
+  - New settings: `RESEND_API_KEY`, `CORESTORE_ALERT_FROM`, `CORESTORE_DASHBOARD_URL`, `CORESTORE_ALERT_WORKER`, `RESEND_WEBHOOK_SECRET`.
+  - Requires migration `009_alerts_and_tasks.sql`.
+
+- v0.7 step 4: website widget.
+  - A business puts its assistant on its own website with one line of code that carries only its public slug. The assistant runs in an isolated frame with the business's name, colour and greeting, and "Powered by CoreStore AI".
+  - The widget uses the same chat, callback review and support request parts as the customer workspace. No session is started until a visitor opens it.
+  - Each business's allowed-websites list is enforced for the widget: on any other website it shows nothing.
+  - Usable by keyboard, with focus moved in on opening and returned on closing, and it fills the screen on a phone.
+  - New Website Widget tab in the Business Operations Center: the install line, allowed websites, colour, greeting, a live preview, and the timezone, working hours and service areas that were set with SQL until now.
+  - New endpoints: `GET /api/v1/public/{slug}/widget`, `GET/PATCH /api/admin/settings`.
+  - Fixed: a browser would have blocked the lead and ticket forms from step 2, because the `Idempotency-Key` header was missing from the list the API allows browsers to send.
+  - Requires migration `010_website_widget.sql`.
+
 ### Proposed
 
 - Commercial differentiation and customer experience enhancements.

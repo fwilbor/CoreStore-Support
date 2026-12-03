@@ -90,6 +90,48 @@ class AssistantResponse(BaseModel):
     knowledge_gap: bool
 
 
+Intent = Literal[
+    "information",
+    "pricing",
+    "purchase",
+    "appointment",
+    "callback",
+    "support",
+    "complaint",
+    "other"
+]
+
+
+class StatedFacts(BaseModel):
+    """
+    Details the customer stated, quoted in their own
+    words. Null when the customer has not said.
+    The server keeps a value only if it really is a
+    quote from the customer (intake.py).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    service_type: str | None
+
+    timeline: str | None
+
+    location: str | None
+
+    budget: str | None
+
+
+class AssistantAnalysis(AssistantResponse):
+    """What the AI model is asked to return (v0.7)."""
+
+    intent: Intent
+
+    facts: StatedFacts
+
+
+LEGACY_FIELDS = tuple(AssistantResponse.model_fields)
+
+
 # ==========================================
 # 3. PUBLIC BUSINESS PROFILE
 # ==========================================

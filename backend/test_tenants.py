@@ -49,6 +49,10 @@ def business_row(business_id, name):
         "pricing_policy": "Prices are on the menu.",
         "tone": "Warm",
         "escalation_policy": "Ask the manager.",
+        "slug": name.lower().replace(" ", "-"),
+        "active": True,
+        "timezone": "UTC",
+        "allowed_origins": [],
     }
 
 

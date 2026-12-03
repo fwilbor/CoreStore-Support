@@ -16,10 +16,16 @@ export default function ContactForm({
   mode,
   businessName,
   transcript = [],
+  // A callback the assistant proposed: its ID and
+  // the details it understood, for the customer to
+  // review. Nothing is sent until they submit.
+  proposal = null,
   onClose,
 }) {
 
   const isLead = mode === "lead";
+
+  const isCallback = isLead && Boolean(proposal);
 
   // IMP-015: support requests can carry the
   // chat conversation so staff have context.
@@ -34,9 +40,16 @@ export default function ContactForm({
 
   const [email, setEmail] = useState("");
 
+  const [phone, setPhone] = useState("");
+
   const [message, setMessage] = useState(
-    isLead ? "" : lastCustomerMessage
+    isLead
+      ? proposal?.prefill?.interest ?? ""
+      : lastCustomerMessage
   );
+
+  // A separate, optional choice. Off unless chosen.
+  const [marketing, setMarketing] = useState(false);
 
   const [consent, setConsent] = useState(false);
 
@@ -52,6 +65,78 @@ export default function ContactForm({
   const [error, setError] = useState("");
 
   const submittingRef = useRef(false);
+
+  // One request key per distinct request. Sending
+  // the same details again (a double click, a retry
+  // after a lost connection) reuses the key, so the
+  // server creates one record.
+  const requestRef = useRef({ body: "", key: "" });
+
+  function requestKeyFor(payload) {
+
+    const body = JSON.stringify(payload);
+
+    if (requestRef.current.body !== body) {
+
+      requestRef.current = {
+        body,
+        key: crypto.randomUUID(),
+      };
+
+    }
+
+    return requestRef.current.key;
+
+  }
+
+
+  async function sendLead(proposalId) {
+
+    const payload = {
+
+      name: name.trim(),
+
+      email: email.trim(),
+
+      phone: phone.trim() || null,
+
+      interest: message.trim(),
+
+      consent,
+
+      marketing_consent: marketing,
+
+      ...(proposalId ? { proposal_id: proposalId } : {}),
+
+    };
+
+    return createLead(payload, requestKeyFor(payload));
+
+  }
+
+
+  async function sendTicket() {
+
+    const payload = {
+
+      email: email.trim(),
+
+      subject: "Human assistance request",
+
+      description: message.trim(),
+
+      consent,
+
+      // The server attaches its own copy of
+      // the conversation (v0.7 sessions).
+      attach_transcript:
+        canShareTranscript && includeTranscript,
+
+    };
+
+    return createTicket(payload, requestKeyFor(payload));
+
+  }
 
 
   async function handleSubmit(event) {
@@ -70,36 +155,34 @@ export default function ContactForm({
 
     try {
 
-      const result = isLead
+      let result;
 
-        ? await createLead({
+      if (!isLead) {
 
-            name: name.trim(),
+        result = await sendTicket();
 
-            email: email.trim(),
+      } else {
 
-            interest: message.trim(),
+        try {
 
-            consent,
+          result = await sendLead(proposal?.proposal_id);
 
-          })
+        } catch (requestError) {
 
-        : await createTicket({
+          // The proposal expired while the form was
+          // open (15 minutes), or the session was
+          // renewed. The customer has reviewed and
+          // agreed to these details, so send them as
+          // an ordinary request.
+          if (requestError.code !== "PROPOSAL_INVALID") {
+            throw requestError;
+          }
 
-            email: email.trim(),
+          result = await sendLead(null);
 
-            subject: "Human assistance request",
+        }
 
-            description: message.trim(),
-
-            consent,
-
-            transcript:
-              canShareTranscript && includeTranscript
-                ? transcript
-                : [],
-
-          });
+      }
 
       setReceipt(result);
 
@@ -108,11 +191,14 @@ export default function ContactForm({
       // 429: too many requests from this visitor
       // (IMP-014).
       setError(
-        requestError.message?.includes("429")
+        requestError.status === 429
           ? "You've sent several requests recently. " +
             "Please try again in a few minutes."
-          : "We could not submit your request. " +
-            "Please try again."
+          : requestError.status === 422
+            ? "Please check your details. A phone number " +
+              "may contain digits, spaces and + - ( ) only."
+            : "We could not submit your request. " +
+              "Please try again."
       );
 
     } finally {
@@ -140,7 +226,11 @@ export default function ContactForm({
         <h3>Request received</h3>
 
         <p>
-          Your request has been recorded.
+          {isLead
+            ? `Your request has been passed to ${businessName}. ` +
+              "A member of the team will follow up. " +
+              "No time has been booked."
+            : "Your request has been recorded."}
         </p>
 
         <p className="receipt-id">
@@ -173,15 +263,20 @@ export default function ContactForm({
 
       <h3>
 
-        {isLead
-          ? "Request a consultation"
-          : "Request human assistance"}
+        {isCallback
+          ? "Request a callback"
+          : isLead
+            ? "Request a consultation"
+            : "Request human assistance"}
 
       </h3>
 
       <p>
-        Share your contact information
-        with {businessName}.
+        {isCallback
+          ? "Check the details below and change anything " +
+            "that isn't right. Nothing is sent to " +
+            `${businessName} until you submit.`
+          : `Share your contact information with ${businessName}.`}
       </p>
 
       {isLead && (
@@ -234,9 +329,39 @@ export default function ContactForm({
 
       </label>
 
+      {isLead && (
+
+        <label>
+
+          Phone number (optional)
+
+          <input
+
+            type="tel"
+
+            value={phone}
+
+            onChange={(e) =>
+              setPhone(e.target.value)
+            }
+
+            maxLength={30}
+
+            autoComplete="tel"
+
+            disabled={busy}
+
+          />
+
+        </label>
+
+      )}
+
       <label>
 
-        How can we help?
+        {isCallback
+          ? "What would you like to talk about?"
+          : "How can we help?"}
 
         <textarea
 
@@ -318,6 +443,35 @@ export default function ContactForm({
         </span>
 
       </label>
+
+      {isLead && (
+
+        <label className="consent-label">
+
+          <input
+
+            type="checkbox"
+
+            checked={marketing}
+
+            onChange={(e) =>
+              setMarketing(e.target.checked)
+            }
+
+            disabled={busy}
+
+          />
+
+          <span>
+
+            Optional: {businessName} may also send me
+            occasional news and offers.
+
+          </span>
+
+        </label>
+
+      )}
 
       {error && (
 

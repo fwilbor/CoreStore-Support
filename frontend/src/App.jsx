@@ -24,7 +24,7 @@ import ContactForm from "./components/ContactForm";
 
 import {
   getHealth,
-  getBusiness,
+  startSession,
   sendMessage,
 } from "./services/api";
 
@@ -61,9 +61,6 @@ function createWelcomeMessage(businessName) {
 
 const MAX_TRANSCRIPT_MESSAGES = 20;
 
-// IMP-016: earlier turns sent with each question
-const MAX_HISTORY_TURNS = 10;
-
 function buildTranscript(
   messages,
   limit = MAX_TRANSCRIPT_MESSAGES
@@ -91,6 +88,11 @@ export default function App() {
   const [business, setBusiness] = useState(null);
 
   const [contactMode, setContactMode] = useState(null);
+
+  // The callback proposal the contact form was
+  // opened from, if any (v0.7 intake).
+  const [contactProposal, setContactProposal] =
+    useState(null);
 
   const [online, setOnline] = useState(false);
 
@@ -186,25 +188,26 @@ export default function App() {
 
       try {
 
-        const [health, profile] =
+        // Opening a session returns the profile of
+        // the business this page is for (v0.7).
+        const [health, session] =
           await Promise.all([
 
             getHealth(controller.signal),
 
-            getBusiness(controller.signal),
+            startSession(controller.signal),
 
           ]);
 
         if (!active) return;
 
-        if (
-          health.status !== "healthy" ||
-          health.business !== profile.business_name
-        ) {
+        if (health.status !== "healthy") {
           throw new Error(
             "Backend configuration is not ready."
           );
         }
+
+        const profile = session.business;
 
         setBusiness(profile);
 
@@ -290,12 +293,6 @@ export default function App() {
 
     setInput("");
 
-    // Conversation so far, before this question
-    const history = buildTranscript(
-      messages,
-      MAX_HISTORY_TURNS
-    );
-
     const userMessage = {
 
       id: crypto.randomUUID(),
@@ -312,7 +309,7 @@ export default function App() {
     try {
 
       const response =
-        await sendMessage(cleanQuestion, history);
+        await sendMessage(cleanQuestion);
 
       const assistantMessage = {
 
@@ -328,6 +325,10 @@ export default function App() {
 
         sources: response.source_ids,
 
+        // Things the customer may choose to do next.
+        // The assistant only proposes them.
+        actions: response.proposed_actions ?? [],
+
       };
 
       setMessages((previous) => [
@@ -341,12 +342,17 @@ export default function App() {
 
       // 429: the visitor or the business reached
       // a message limit (IMP-014).
+      // 409: the conversation reached its message
+      // limit (v0.7 sessions).
       setError(
-        error.message?.includes("429")
+        error.status === 429
           ? "You're sending messages very quickly. " +
             "Please wait a moment and try again."
-          : "Unable to retrieve a response. " +
-            "Please try again."
+          : error.status === 409
+            ? "This conversation has reached its limit. " +
+              "Refresh the page to start a new one."
+            : "Unable to retrieve a response. " +
+              "Please try again."
       );
 
       setInput(cleanQuestion);
@@ -365,6 +371,28 @@ export default function App() {
       setBusy(false);
 
     }
+
+  }
+
+
+  // ========================================
+  // 5b. CONTACT FORMS
+  // ========================================
+
+  function openContactForm(mode, proposal = null) {
+
+    setContactProposal(proposal);
+
+    setContactMode(mode);
+
+  }
+
+
+  function closeContactForm() {
+
+    setContactMode(null);
+
+    setContactProposal(null);
 
   }
 
@@ -391,7 +419,7 @@ function resetChat() {
   setError("");
 
   // Reset the contact form
-  setContactMode(null);
+  closeContactForm();
 
 }
 
@@ -475,14 +503,25 @@ function resetChat() {
 
             )}
 
-            {messages.map((message) => (
+            {messages.map((message, index) => (
 
               <ChatMessage
                 key={message.id}
                 message={message}
                 onRequestHuman={
                   online && !busy && !contactMode
-                    ? () => setContactMode("ticket")
+                    ? () => openContactForm("ticket")
+                    : undefined
+                }
+                // Only the latest answer's proposal is
+                // offered: earlier ones go out of date.
+                onRequestCallback={
+                  online &&
+                  !busy &&
+                  !contactMode &&
+                  index === messages.length - 1
+                    ? (proposal) =>
+                        openContactForm("lead", proposal)
                     : undefined
                 }
               />
@@ -576,11 +615,12 @@ function resetChat() {
   {contactMode && business ? (
 
     <ContactForm
-      key={contactMode}
+      key={`${contactMode}-${contactProposal?.proposal_id ?? ""}`}
       mode={contactMode}
       businessName={business.business_name}
       transcript={buildTranscript(messages)}
-      onClose={() => setContactMode(null)}
+      proposal={contactProposal}
+      onClose={closeContactForm}
     />
 
   ) : (
@@ -595,7 +635,7 @@ function resetChat() {
           type="button"
           className="contact-secondary"
           disabled={!online || busy}
-          onClick={() => setContactMode("lead")}
+          onClick={() => openContactForm("lead")}
         >
           Request consultation
         </button>
@@ -604,7 +644,7 @@ function resetChat() {
           type="button"
           className="contact-secondary"
           disabled={!online || busy}
-          onClick={() => setContactMode("ticket")}
+          onClick={() => openContactForm("ticket")}
         >
           Request human assistance
         </button>

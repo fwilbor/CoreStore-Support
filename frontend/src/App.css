@@ -2161,3 +2161,181 @@
   color: var(--accent);
   white-space: nowrap;
 }
+
+
+/* ==========================================
+   LEAD PRIORITY (v0.7 intake)
+   ========================================== */
+
+.lead-qualification {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.lead-qualification > p {
+  margin: 0;
+}
+
+.lead-facts {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.admin-status.priority-high {
+  border-color: #2e9e6b;
+  color: #2e9e6b;
+}
+
+.admin-status.priority-medium {
+  border-color: #c98a1b;
+  color: #c98a1b;
+}
+
+.admin-status.priority-low,
+.admin-status.priority-unassessed,
+.admin-status.priority-not_fit {
+  opacity: 0.85;
+}
+
+
+/* ==========================================
+   FOLLOW-UPS AND ALERTS (v0.7 step 3)
+   ========================================== */
+
+.follow-up {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+  font-size: 0.9rem;
+}
+
+.follow-up > span {
+  flex: 1 1 200px;
+}
+
+.follow-up-overdue {
+  color: #d9534f;
+  font-weight: 600;
+}
+
+.follow-up-closed {
+  opacity: 0.8;
+}
+
+.follow-up-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.follow-up-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-status.alert-delivered {
+  border-color: #2e9e6b;
+  color: #2e9e6b;
+}
+
+.admin-status.alert-queued,
+.admin-status.alert-sending,
+.admin-status.alert-accepted {
+  opacity: 0.85;
+}
+
+.admin-status.alert-unknown {
+  border-color: #c98a1b;
+  color: #c98a1b;
+}
+
+.admin-status.alert-failed,
+.admin-status.alert-bounced {
+  border-color: #d9534f;
+  color: #d9534f;
+}
+
+
+/* ==========================================
+   WEBSITE WIDGET SETTINGS (v0.7 step 4)
+   ========================================== */
+
+.install-snippet {
+  margin: 10px 0;
+  padding: 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.install-colour {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.install-colour input[type="color"] {
+  width: 48px;
+  height: 36px;
+  padding: 2px;
+}
+
+.install-hours {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.install-hours-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.install-hours-row > label {
+  flex: 0 0 130px;
+}
+
+.install-hours-times {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.install-hours-times input[type="time"] {
+  width: auto;
+}
+
+.install-preview {
+  display: block;
+  width: min(420px, 100%);
+  height: 640px;
+  max-height: 80vh;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--page);
+  color-scheme: light;
+}
