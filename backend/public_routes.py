@@ -53,6 +53,7 @@ from pydantic import (
 from typing import Literal
 
 import assistant
+import business_service
 import intake
 import intake_service
 import rate_limit
@@ -503,12 +504,16 @@ def limit_session_chat(
         ),
     )
 
-    for limiter, key, message in checks:
+    # One question to the shared counters for all three.
+    refused = rate_limit.hit_all(
+        [(limiter, key) for limiter, key, _ in checks]
+    )
 
-        wait = limiter.hit(key)
+    if refused:
 
-        if wait:
-            raise limited(wait, message)
+        index, wait = refused
+
+        raise limited(wait, checks[index][2])
 
 
 @router.post(
@@ -602,7 +607,8 @@ def chat(
         known_facts={
             name: fact["value"]
             for name, fact in known.get("facts", {}).items()
-        }
+        },
+        business_id=tenant.business_id
     )
 
     response, understood = build_chat_response(
@@ -968,3 +974,70 @@ def submit_ticket(
         raise ApiError(
             503, "UNAVAILABLE", "Unable to submit support request."
         )
+
+
+# =========================================
+# PRIVACY REQUESTS (v0.7 step 7)
+# =========================================
+# A customer asks the business to delete their
+# information. The answer is always the same, so it
+# says nothing about whether the business holds
+# anything for that address. Nothing is deleted
+# here: an owner or administrator checks the request
+# first (see business_routes.py).
+
+class PrivacyRequestCreate(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+
+class PrivacyRequestReceipt(BaseModel):
+
+    status: Literal["received"] = "received"
+
+
+@router.post(
+    "/privacy-requests",
+    response_model=PrivacyRequestReceipt,
+    status_code=202
+)
+def request_deletion(
+    payload: PrivacyRequestCreate,
+    request: Request,
+    tenant: Tenant = Depends(get_public_tenant)
+):
+
+    check_website(request, tenant)
+
+    wait = rate_limit.privacy_request_limiter.hit(
+        rate_limit.client_address(request)
+    ) or rate_limit.business_privacy_request_limiter.hit(
+        tenant.business_id
+    )
+
+    if wait:
+        raise limited(wait, "Too many requests. Try again later.")
+
+    try:
+
+        business_service.record_privacy_request(
+            tenant.business_id,
+            str(payload.email)
+        )
+
+    except Exception as error:
+
+        logger.warning(
+            "Privacy request not recorded: %s",
+            type(error).__name__
+        )
+
+        raise ApiError(
+            503,
+            "UNAVAILABLE",
+            "Your request could not be recorded. Please try again."
+        )
+
+    return PrivacyRequestReceipt()

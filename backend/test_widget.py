@@ -300,6 +300,7 @@ def settings_row(**changes) -> dict:
         "timezone": "America/Chicago",
         "service_areas": ["Austin"],
         "follow_up_hours": {},
+        "currency": "USD",
         **changes,
     }
 

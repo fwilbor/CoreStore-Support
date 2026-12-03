@@ -26,12 +26,28 @@ also count per session:
 A request over the limit gets 429 with a
 Retry-After header.
 
-The counters live in this process's memory. That
-suits a single backend process. Several processes
-or servers would each count separately, so a
-shared store is needed before scaling out.
+Where the counters live (v0.7 step 8):
+
+  CORESTORE_RATE_LIMIT_STORE=memory    (the default)
+      In this process's memory. Fine for one
+      backend process, as in local development.
+  CORESTORE_RATE_LIMIT_STORE=database
+      In the database (migration 014), shared by
+      every backend process. Required in
+      production. If the database cannot be asked,
+      the process falls back to its own memory for
+      that request, so a fault never removes a
+      limit.
+
+A shared limit covers a fixed window that starts
+with its first event; a limit in memory covers the
+last `window` seconds. Keys are stored as a keyed
+hash, so no network address is kept.
 """
 
+import hashlib
+import hmac
+import logging
 import math
 import os
 import time
@@ -40,7 +56,11 @@ from collections import deque
 
 from fastapi import Depends, HTTPException, Request
 
+from database import get_database
 from tenant_service import Tenant, get_tenant
+
+
+logger = logging.getLogger("corestore.limits")
 
 
 def setting(name: str, default: int) -> int:
@@ -67,11 +87,16 @@ MAX_TRACKED_KEYS = 50_000
 class RateLimiter:
     """Allow at most `limit` events per `window` seconds per key."""
 
-    def __init__(self, limit: int, window: float):
+    def __init__(self, limit: int, window: float, name: str = ""):
 
         self.limit = limit
 
         self.window = window
+
+        # Tells one limit's shared counters from
+        # another's. Without a name the limit is
+        # kept in memory only.
+        self.name = name
 
         self.events: dict[str, deque[float]] = {}
 
@@ -109,6 +134,29 @@ class RateLimiter:
     def retry_after(self, key: str) -> int:
         """Seconds until the key may act again (0 = allowed now)."""
 
+        shared = ask_shared([(self, key)], count_events=False)
+
+        if shared is not UNAVAILABLE:
+            return shared[1] if shared else 0
+
+        return self._retry_after(key)
+
+    def record(self, key: str) -> None:
+
+        if ask_shared([(self, key)]) is UNAVAILABLE:
+            self._record(key)
+
+    def hit(self, key: str) -> int:
+        """Count one event. Returns 0, or seconds to wait if refused."""
+
+        refused = hit_all([(self, key)])
+
+        return refused[1] if refused else 0
+
+    # In this process's memory
+
+    def _retry_after(self, key: str) -> int:
+
         now = time.monotonic()
 
         events = self._recent(key, now)
@@ -118,19 +166,18 @@ class RateLimiter:
 
         return max(1, math.ceil(events[0] + self.window - now))
 
-    def record(self, key: str) -> None:
+    def _record(self, key: str) -> None:
 
         now = time.monotonic()
 
         self._recent(key, now).append(now)
 
-    def hit(self, key: str) -> int:
-        """Count one event. Returns 0, or seconds to wait if refused."""
+    def _hit(self, key: str) -> int:
 
-        wait = self.retry_after(key)
+        wait = self._retry_after(key)
 
         if wait == 0:
-            self.record(key)
+            self._record(key)
 
         return wait
 
@@ -139,24 +186,133 @@ class RateLimiter:
         self.events.clear()
 
 
+# =========================================
+# SHARED COUNTERS (migration 014)
+# =========================================
+
+# The shared counters could not be asked.
+UNAVAILABLE = object()
+
+
+def shared_store() -> bool:
+
+    return (
+        os.getenv("CORESTORE_RATE_LIMIT_STORE", "").strip().lower()
+        == "database"
+    )
+
+
+def stored_key(limiter: RateLimiter, key: str) -> str:
+    """What is kept in the database in place of the key."""
+
+    secret = (
+        os.getenv("CORESTORE_SESSION_SECRET")
+        or os.getenv("SUPABASE_SECRET_KEY")
+        or "corestore"
+    )
+
+    return hmac.new(
+        secret.encode(),
+        f"{limiter.name}|{key}".encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+
+def ask_shared(
+    checks: list[tuple[RateLimiter, str]],
+    count_events: bool = True
+):
+    """
+    Returns None (allowed), (index, wait) for the
+    first limit that refused, or UNAVAILABLE.
+    """
+
+    if not shared_store() or not all(
+        limiter.name for limiter, _ in checks
+    ):
+        return UNAVAILABLE
+
+    try:
+
+        answer = (
+            get_database()
+            .rpc("hit_rate_limits", {
+                "checks": [
+                    {
+                        "key": stored_key(limiter, key),
+                        "limit": limiter.limit,
+                        "window": max(1, int(limiter.window)),
+                    }
+                    for limiter, key in checks
+                ],
+                "count_events": count_events,
+            })
+            .execute()
+            .data
+        )
+
+        if answer is None:
+            return None
+
+        return int(answer["index"]), max(1, int(answer["wait"]))
+
+    except Exception as error:
+
+        logger.warning(
+            "Shared rate limits unavailable, counting in "
+            "this process: %s",
+            type(error).__name__
+        )
+
+        return UNAVAILABLE
+
+
+def hit_all(
+    checks: list[tuple[RateLimiter, str]]
+) -> tuple[int, int] | None:
+    """
+    Count one event against each limit in turn,
+    stopping at the first that is full. Returns
+    None, or (which check refused, seconds to wait).
+    """
+
+    shared = ask_shared(checks)
+
+    if shared is not UNAVAILABLE:
+        return shared
+
+    for index, (limiter, key) in enumerate(checks):
+
+        wait = limiter._hit(key)
+
+        if wait:
+            return index, wait
+
+    return None
+
+
 chat_limiter = RateLimiter(
     setting("CORESTORE_CHAT_LIMIT_PER_MINUTE", 20),
-    60
+    60,
+    name="chat_limiter"
 )
 
 business_chat_limiter = RateLimiter(
     setting("CORESTORE_BUSINESS_CHAT_LIMIT_PER_DAY", 3000),
-    24 * 60 * 60
+    24 * 60 * 60,
+    name="business_chat_limiter"
 )
 
 submission_limiter = RateLimiter(
     setting("CORESTORE_FORM_LIMIT_PER_10_MINUTES", 5),
-    10 * 60
+    10 * 60,
+    name="submission_limiter"
 )
 
 failed_sign_in_limiter = RateLimiter(
     setting("CORESTORE_FAILED_SIGN_IN_LIMIT_PER_5_MINUTES", 10),
-    5 * 60
+    5 * 60,
+    name="failed_sign_in_limiter"
 )
 
 
@@ -164,28 +320,66 @@ failed_sign_in_limiter = RateLimiter(
 
 session_chat_limiter = RateLimiter(
     setting("CORESTORE_SESSION_CHAT_LIMIT_PER_MINUTE", 10),
-    60
+    60,
+    name="session_chat_limiter"
 )
 
 visitor_business_chat_limiter = RateLimiter(
     setting("CORESTORE_VISITOR_CHAT_LIMIT_PER_MINUTE", 30),
-    60
+    60,
+    name="visitor_business_chat_limiter"
 )
 
 session_submission_limiter = RateLimiter(
     setting("CORESTORE_SESSION_FORM_LIMIT_PER_HOUR", 5),
-    60 * 60
+    60 * 60,
+    name="session_submission_limiter"
 )
 
 session_start_limiter = RateLimiter(
     setting("CORESTORE_SESSION_START_LIMIT_PER_10_MINUTES", 60),
-    10 * 60
+    10 * 60,
+    name="session_start_limiter"
+)
+
+
+# Test questions in the dashboard's knowledge preview.
+# Each one is a paid AI request.
+knowledge_preview_limiter = RateLimiter(
+    setting("CORESTORE_PREVIEW_LIMIT_PER_10_MINUTES", 20),
+    10 * 60,
+    name="knowledge_preview_limiter"
+)
+
+
+# Invitation emails per business, and deletion
+# requests per visitor (v0.7 step 7).
+invitation_limiter = RateLimiter(
+    setting("CORESTORE_INVITATION_LIMIT_PER_HOUR", 30),
+    60 * 60,
+    name="invitation_limiter"
+)
+
+privacy_request_limiter = RateLimiter(
+    setting("CORESTORE_PRIVACY_REQUEST_LIMIT_PER_HOUR", 3),
+    60 * 60,
+    name="privacy_request_limiter"
+)
+
+business_privacy_request_limiter = RateLimiter(
+    setting("CORESTORE_BUSINESS_PRIVACY_REQUEST_LIMIT_PER_DAY", 100),
+    24 * 60 * 60,
+    name="business_privacy_request_limiter"
 )
 
 
 def reset_all() -> None:
 
     for limiter in (
+        invitation_limiter,
+        privacy_request_limiter,
+        business_privacy_request_limiter,
+        knowledge_preview_limiter,
         chat_limiter,
         business_chat_limiter,
         submission_limiter,

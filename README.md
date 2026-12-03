@@ -110,7 +110,7 @@ Create a local `.env` file using `.env.example` as a reference. You need:
 - the active business identifier;
 - optionally, `CORESTORE_ADMIN_TOKEN` for development sign-in (see below).
 
-Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `010_…`) in the Supabase SQL Editor.
+Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `014_…`) in the Supabase SQL Editor.
 
 ### Administrator accounts
 
@@ -127,6 +127,8 @@ The Business Operations Center uses Supabase Auth. Each user only sees the busin
    ```
 
    Roles are `owner`, `admin` and `agent`.
+
+   This is needed only for a business's first owner. After that, the owner invites everyone else from the **Team** tab (see below).
 
 3. Recommended: turn off public sign-ups under **Authentication → Sign In / Providers**, so only accounts you create can sign in. An account that isn't linked to a business can't see any data, but there's no reason to allow open registration.
 
@@ -169,6 +171,37 @@ A business adds its assistant to its own website with one line, shown ready to c
 
 In local development the address is `http://localhost:5173`. List the business's website under **Websites allowed to show the assistant** in the same tab before going live.
 
+### Owner command center
+
+The **Action Center** tab lists every open follow-up, overdue first. Open a lead from **Customer Leads** to record its outcome (Won with a value, Lost with a reason), assign it, add notes and see its history. The **Overview** shows results for the last 7, 30 or 90 days. These need migration `011_command_center.sql`.
+
+### Knowledge workflow
+
+In the **Knowledge Base** tab any member can draft a new document or a change. Customers keep getting the published wording until an owner or administrator reviews the draft and publishes it. "Try a question" shows how the assistant would answer with the draft. **History** on a document lists earlier versions and lets an owner or administrator restore one. In **Knowledge Gaps**, repeated questions are counted on one gap, and a gap is marked answered by choosing the document that answers it. Needs migration `012_knowledge_workflow.sql`.
+
+### Team and privacy requests
+
+In the **Team** tab an owner invites people by email, changes roles and removes members. A business always keeps at least one owner. For invitation emails to work:
+
+1. In Supabase, open **Authentication → URL Configuration** and add the dashboard's address ending in `/admin` to the redirect addresses (locally `http://localhost:5173/admin`).
+2. Set `CORESTORE_DASHBOARD_URL` in `backend/.env` to the dashboard's address.
+3. Keep public sign-ups off and email confirmation on.
+
+Someone new gets a link by email, chooses a password and joins. Someone who already has a CoreStore account joins the next time they sign in.
+
+Customers can choose "Ask us to delete your information" on the customer page or in the widget. The request waits in the **Privacy** tab, where an owner or administrator checks it and approves or declines. The same tab shows the activity log of sensitive actions.
+
+### Going to production
+
+Read `docs/deployment.md` first. In short:
+
+- Set `CORESTORE_ENV=production`. The backend then refuses to start while a setting is unsafe, including the development token. Check with `python config_check.py`.
+- Set `CORESTORE_RATE_LIMIT_STORE=database` and a daily AI allowance (`CORESTORE_DAILY_TOKEN_CAP`).
+- After building the frontend, run `npm run check:bundle`.
+- Run the backup restore drill: `python restore_drill.py` (see `docs/runbooks.md`).
+
+`docs/acceptance-v0.7.md` lists what has been proven and what is still to be checked on a real deployment.
+
 ### Frontend
 
 From the project root in a separate terminal:
@@ -196,7 +229,7 @@ From the backend directory with the Python virtual environment activated:
 python -m pytest -q
 ```
 
-Current result: 505 passed.
+Current result: 773 passed.
 
 - The API tests use mocked OpenAI and Supabase, so they never reach the real services.
 - `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.
@@ -247,6 +280,11 @@ No verified customer revenue, production adoption or return-on-investment claims
 ## Additional Documentation
 
 - `docs/architecture.md`
+- `docs/specification.md`
+- `docs/deployment.md`
+- `docs/runbooks.md`
+- `docs/acceptance-v0.7.md`
+- `docs/legal/` (drafts)
 - `docs/acceptance-testing.md`
 - `docs/demo-script.md`
 - `docs/product-improvements.md`

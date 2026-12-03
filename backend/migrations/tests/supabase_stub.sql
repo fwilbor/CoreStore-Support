@@ -34,7 +34,9 @@ grant usage on schema auth to anon, authenticated, service_role;
 
 create table auth.users (
     id uuid primary key default gen_random_uuid(),
-    email text unique
+    email text unique,
+    -- Supabase sets this when the address is confirmed.
+    email_confirmed_at timestamptz default now()
 );
 
 -- Supabase reads the user from the request's JWT.

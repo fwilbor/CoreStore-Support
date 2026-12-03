@@ -24,6 +24,9 @@ import App from "./App.jsx";
 import AdminDashboard
   from "./components/AdminDashboard.jsx";
 
+import PrivacyNotice
+  from "./components/PrivacyNotice.jsx";
+
 
 // ==========================================
 // 3. DETERMINE THE REQUESTED WORKSPACE
@@ -62,7 +65,11 @@ createRoot(
 
       ? <AdminDashboard />
 
-      : <App />
+      : normalizedPath === "/privacy"
+
+        ? <PrivacyNotice />
+
+        : <App />
 
     }
 

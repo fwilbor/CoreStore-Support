@@ -1,0 +1,140 @@
+# CoreStore Support — Deployment
+
+How to put v0.7 on the internet for a controlled pilot. Written for the person doing the deployment. Nothing here has been run against a real host yet: the hosting platform is still to be chosen (build plan, decision 2).
+
+## 1. What has to run
+
+| Part | What it is | Needs |
+|---|---|---|
+| **API** | `uvicorn main:app` from `backend/` | A host that runs a long-lived Python process (or the container in `backend/Dockerfile`) behind HTTPS |
+| **Alert worker** | `python worker.py` from `backend/` | A second long-lived process with the same settings. It sends the owner alert emails |
+| **Frontend** | The static files from `npm run build` in `frontend/` | Any static host with HTTPS |
+| **Database and sign-in** | A Supabase project | A project used only for production |
+| **Email** | Resend | A verified sending domain |
+| **AI model** | OpenAI | An API key with a monthly spending limit set in the OpenAI dashboard |
+
+A domain registered at a registrar such as GoDaddy is the *address*. It still needs a host for the API and worker to run on. Point the domain at the host with DNS records once the host is chosen.
+
+### Choosing a host
+
+Any platform that offers these works: a web service, a background worker, a static site, managed HTTPS, and settings held as secrets. Render, Railway and Fly.io all do. The recommendation is **Render**, because it has a separate "background worker" type for `worker.py` and static sites with rewrite rules, and deploys from the GitHub repository. Check current prices before choosing: they are not recorded here.
+
+## 2. Two environments
+
+Keep development and production fully apart (SEC-05):
+
+| | Development | Production |
+|---|---|---|
+| Supabase project | The one used so far | A new project |
+| OpenAI key | Its own key | Its own key, with a spending limit |
+| Resend key | Its own key (or none) | Its own key |
+| `CORESTORE_SESSION_SECRET` | Optional | Its own value, 32+ characters |
+| Development token | Allowed | **Must not be set** |
+
+Never copy a production secret into a `.env` file on a laptop, and never put any secret in a `VITE_` setting: Vite copies those into the files every visitor downloads.
+
+## 3. Set up the production database
+
+1. Create a new Supabase project.
+2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `014`.
+3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on.
+4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses.
+5. Create the first owner's account under **Authentication → Users**, then link it to the business with the SQL in the README. Everyone else is invited from the Team tab.
+6. Check which backups your Supabase plan includes, and how far back they go. See the runbooks for the restore drill.
+
+## 4. Settings
+
+Set these on the host as secrets, for **both** the API and the worker. `backend/.env.example` explains each one.
+
+**Required in production** (the backend refuses to start without them):
+
+| Setting | Value |
+|---|---|
+| `CORESTORE_ENV` | `production` |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY` | From the production project |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | |
+| `CORESTORE_SESSION_SECRET` | 32+ random characters |
+| `CORESTORE_ALLOWED_ORIGINS` | The frontend's `https://` address (comma-separated if several) |
+| `CORESTORE_DASHBOARD_URL` | The frontend's `https://` address |
+| `CORESTORE_RATE_LIMIT_STORE` | `database` |
+| `CORESTORE_ADMIN_TOKEN` | **Not set** |
+
+**Strongly advised** (the backend starts, and logs a warning without them):
+
+| Setting | Value |
+|---|---|
+| `CORESTORE_TRUSTED_PROXIES` | The number of proxies in front of the API. Usually `1`. Without it every visitor shares one rate limit |
+| `CORESTORE_DAILY_TOKEN_CAP` | The most AI tokens all businesses together may use in a day |
+| `CORESTORE_DAILY_TOKEN_CAP_PER_BUSINESS` | The most one business may use in a day (default 2,000,000) |
+| `RESEND_API_KEY`, `CORESTORE_ALERT_FROM`, `RESEND_WEBHOOK_SECRET` | For alert and invitation emails |
+| `CORESTORE_BUSINESS_ID` | The business served when a page names none |
+
+Check the settings before the first start, from a shell on the host:
+
+```bash
+python config_check.py
+```
+
+It prints `MUST FIX` for anything that would stop the backend, and `ADVICE` for the rest. It never prints a value.
+
+### Choosing the AI allowance
+
+The allowance is counted in tokens, not money. To turn a daily budget into tokens, divide it by your model's price per token (from OpenAI's price list) and leave a margin. Also set a hard monthly limit in the OpenAI dashboard: that limit is the backstop if anything here is misconfigured.
+
+## 5. Deploy the API and the worker
+
+With a container host, build `backend/Dockerfile` twice:
+
+- API: the default command.
+- Worker: command `python worker.py`.
+
+Without containers: `pip install -r requirements.txt`, then `uvicorn main:app --host 0.0.0.0 --port $PORT` for the API and `python worker.py` for the worker.
+
+Point the host's health check at `/ready` (answers 200 when the database can be reached, 503 when it can't). `/health` always answers and is what the customer page uses.
+
+The host must end HTTPS and pass `X-Forwarded-Proto`. In production the API refuses a request the host received over plain http.
+
+More than one API process can run at once: limits and the AI allowance are shared through the database. Run **one** worker.
+
+## 6. Deploy the frontend
+
+Build with the production addresses (these three are the only `VITE_` settings):
+
+```bash
+cd frontend
+VITE_API_URL=https://<api address> \
+VITE_SUPABASE_URL=https://<project>.supabase.co \
+VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key> \
+npm run build
+npm run check:bundle
+```
+
+`check:bundle` fails if a secret found its way into the files. Publish `frontend/dist/`.
+
+On the static host:
+
+- Serve `index.html` for `/admin` and `/privacy` (a rewrite rule, not a redirect).
+- Serve `widget.html` and `widget.js` as they are.
+- Do not send `X-Frame-Options: DENY` for `widget.html`: it is shown inside a frame on each business's website.
+
+## 7. Email
+
+1. Verify the sending domain in Resend and add its DNS records where the domain is registered.
+2. In Resend, add a webhook to `https://<api address>/api/v1/webhooks/resend` and put its signing secret in `RESEND_WEBHOOK_SECRET`.
+3. In Supabase, **Authentication → Emails**, review the "Invite user" template. For more than a few invitations an hour, set up custom SMTP there (Resend offers one).
+
+## 8. After the first deploy
+
+1. `curl https://<api address>/ready` answers `{"status":"ready"}`.
+2. `curl -H "Origin: https://not-yours.example" -I https://<api address>/api/business` has no `access-control-allow-origin` header.
+3. The sign-in page has no working development token.
+4. Sign in as the owner. Send a test lead from the customer page and check the alert email arrives.
+5. Invite a second address, accept it, then remove the member.
+6. Run the restore drill (runbooks, section 4) and write down the result.
+7. Work through `docs/acceptance-v0.7.md`, the "to do on the real deployment" column.
+
+## 9. Not done yet
+
+- **`frame-ancestors`.** The widget page does not yet tell browsers which websites may frame it. The API already refuses sessions from websites a business has not allowed.
+- **Monitoring.** The API writes one log line per request and warnings for limits, the AI allowance and failed sends. Nothing watches those logs yet: set up the host's log alerts (runbooks, section 6).
+- **Multi-factor sign-in for owners.** Recommended by the specification before a wider release. It is switched on in Supabase.

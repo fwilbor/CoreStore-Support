@@ -98,6 +98,9 @@ def psql(tmp_path_factory):
             "-f", str(sql_file)
         )
 
+    # For tests that need the database's address.
+    execute.port = port
+
     try:
 
         yield execute
@@ -120,16 +123,31 @@ def test_migrations_and_security_rules(psql):
 
     migrations = migration_files()
 
-    assert len(migrations) >= 10
+    assert len(migrations) >= 14
 
-    # Every migration applies cleanly, in order.
+    # Every migration applies cleanly, in order. A
+    # migration that rewrites existing rows can have
+    # a before_NNN.sql (rows as they were) and an
+    # after_NNN.sql (what became of them).
     for migration in migrations:
 
-        applied = psql(migration)
+        number = migration.name[:3]
 
-        assert applied.returncode == 0, (
-            f"{migration.name} failed:\n{applied.stderr}"
-        )
+        for moment in ("before", None, "after"):
+
+            script = (
+                migration if moment is None
+                else TESTS_DIR / f"{moment}_{number}.sql"
+            )
+
+            if not script.exists():
+                continue
+
+            applied = psql(script)
+
+            assert applied.returncode == 0, (
+                f"{script.name} failed:\n{applied.stderr}"
+            )
 
     checks = psql(TESTS_DIR / "security_checks.sql")
 
@@ -138,3 +156,118 @@ def test_migrations_and_security_rules(psql):
     assert "ALL DATABASE SECURITY CHECKS PASSED" in checks.stdout
 
     assert "FAILED" not in checks.stderr
+
+
+# =========================================
+# AT-28: A BACKUP CAN BE RESTORED
+# =========================================
+# The database built above, with its test records,
+# is backed up and restored into a second throwaway
+# Postgres by restore_drill.py.
+
+RESTORE_TOOLS = ("pg_dump", "pg_restore")
+
+needs_restore_tools = pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in RESTORE_TOOLS),
+    reason="pg_dump and pg_restore are not installed."
+)
+
+
+@needs_restore_tools
+def test_backup_restores_into_a_throwaway_database(psql, tmp_path):
+
+    import restore_drill
+
+    source = f"postgresql://postgres@127.0.0.1:{psql.port}/postgres"
+
+    report = restore_drill.drill(
+        source_address=source,
+        folder=tmp_path / "backup"
+    )
+
+    assert report.passed, report.text()
+
+    assert report.tables >= 20
+
+    assert report.rows > 0
+
+    assert any("same number of rows" in finding for finding in report.findings)
+
+    assert any("Row-level security is on" in finding for finding in report.findings)
+
+    # The same backup restores again later, from the folder alone.
+    again = restore_drill.drill(folder=tmp_path / "backup")
+
+    assert again.passed, again.text()
+
+    assert (again.tables, again.rows) == (report.tables, report.rows)
+
+    # The backup holds customer details: owner-only.
+    assert (tmp_path / "backup" / "public.dump").stat().st_mode & 0o077 == 0
+
+
+@needs_restore_tools
+def test_restore_drill_notices_missing_rows(psql, tmp_path):
+
+    import restore_drill
+
+    source = f"postgresql://postgres@127.0.0.1:{psql.port}/postgres"
+
+    folder = tmp_path / "backup"
+
+    restore_drill.take_backup(
+        restore_drill.connection_settings(source), folder
+    )
+
+    # As if the source had held one more business
+    # than the backup gives back.
+    counts = restore_drill.saved_counts(folder)
+
+    counts["businesses"] += 1
+
+    report = restore_drill.Report()
+
+    restore_drill.restore_and_check(folder, counts, report)
+
+    assert not report.passed
+
+    assert "businesses" in report.problems[0]
+
+
+@needs_restore_tools
+def test_restore_drill_notices_an_old_backup(psql, tmp_path):
+
+    import restore_drill
+
+    source = f"postgresql://postgres@127.0.0.1:{psql.port}/postgres"
+
+    report = restore_drill.drill(
+        source_address=source,
+        folder=tmp_path / "backup",
+        age_target=-1
+    )
+
+    assert not report.passed
+
+    assert any("old" in problem for problem in report.problems)
+
+
+def test_restore_drill_keeps_the_password_off_the_command_line():
+
+    import restore_drill
+
+    settings = restore_drill.connection_settings(
+        "postgresql://postgres.ref:p%40ss@db.example.com:6543/postgres"
+    )
+
+    assert settings == {
+        "PGHOST": "db.example.com",
+        "PGPORT": "6543",
+        "PGUSER": "postgres.ref",
+        "PGDATABASE": "postgres",
+        "PGPASSWORD": "p@ss",
+    }
+
+    with pytest.raises(restore_drill.DrillFailed):
+        restore_drill.connection_settings("https://db.example.com")
+

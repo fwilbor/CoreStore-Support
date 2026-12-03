@@ -11,7 +11,9 @@ from unittest.mock import patch
 
 import pytest
 
+import invitations  # noqa: F401
 import rate_limit
+import spend
 import tenant_service
 
 
@@ -33,6 +35,17 @@ def isolated_tenants(monkeypatch):
     # Limits start fresh, and no background clean-up
     # or production mode leaks in from backend/.env.
     rate_limit.reset_all()
+
+    spend.reset()
+
+    monkeypatch.delenv("CORESTORE_RATE_LIMIT_STORE", raising=False)
+
+    for name in (
+        "CORESTORE_DAILY_TOKEN_CAP_PER_BUSINESS",
+        "CORESTORE_DAILY_TOKEN_CAP",
+        "CORESTORE_AI_RESERVE_TOKENS",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
     monkeypatch.setenv("CORESTORE_RETENTION_JOB", "off")
 
@@ -72,6 +85,14 @@ def isolated_tenants(monkeypatch):
         "business_service.get_database", side_effect=blocked
     ), patch(
         "notification_service.get_database", side_effect=blocked
+    ), patch(
+        "invitations.get_database", side_effect=blocked
+    ), patch(
+        "rate_limit.get_database", side_effect=blocked
+    ), patch(
+        "spend.get_database", side_effect=blocked
+    ), patch(
+        "main.get_database", side_effect=blocked
     ), patch(
         "notification_service.httpx.post",
         side_effect=AssertionError("Real email is forbidden in tests.")

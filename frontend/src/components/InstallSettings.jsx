@@ -284,6 +284,13 @@ function ScheduleForm({ settings, canEdit, busy, onSave }) {
 
   const [timezone, setTimezone] = useState(settings.timezone);
 
+  // Used for the value of won leads (v0.7 step 5)
+  const [currency, setCurrency] = useState(
+    settings.currency ?? "USD"
+  );
+
+  const currencyValid = /^[A-Za-z]{3}$/.test(currency);
+
   const [hours, setHours] = useState(
     usingDefault ? DEFAULT_HOURS : settings.follow_up_hours
   );
@@ -304,7 +311,8 @@ function ScheduleForm({ settings, canEdit, busy, onSave }) {
   const enteredAreas = lines(areas);
 
   const valid =
-    zoneValid && hoursValid && enteredAreas.length <= 50;
+    zoneValid && hoursValid && currencyValid &&
+    enteredAreas.length <= 50;
 
   function toggleDay(day, working) {
 
@@ -346,6 +354,10 @@ function ScheduleForm({ settings, canEdit, busy, onSave }) {
 
     onSave({
       timezone,
+      // Sent only when changed: it needs migration 011.
+      ...(currency.toUpperCase() !== (settings.currency ?? "USD")
+        ? { currency: currency.toUpperCase() }
+        : {}),
       follow_up_hours: hours,
       service_areas: enteredAreas,
     });
@@ -386,6 +398,26 @@ function ScheduleForm({ settings, canEdit, busy, onSave }) {
         </p>
 
       )}
+
+      <label>
+        Currency
+        <input
+          type="text"
+          value={currency}
+          onChange={(event) => setCurrency(event.target.value.trim())}
+          disabled={busy || !canEdit}
+          maxLength={3}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={!currencyValid}
+          required
+        />
+        <small>
+          A three-letter code such as USD, CAD or EUR. Used for
+          the value your team enters when a lead is won. Leads
+          already won keep the currency they were saved with.
+        </small>
+      </label>
 
       <fieldset className="install-hours" disabled={busy || !canEdit}>
 

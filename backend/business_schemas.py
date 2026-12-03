@@ -22,12 +22,30 @@ import origins
 from schemas import ChatTurn
 
 
+# A lead ends as won, lost, or closed without a
+# recorded outcome (migration 011).
 LeadStatus = Literal[
     "new",
     "contacted",
     "qualified",
+    "won",
+    "lost",
+    "closed_unknown"
+]
+
+# "closed" is the name closed_unknown had before
+# migration 011. It can still be read, not chosen.
+StoredLeadStatus = Literal[
+    "new",
+    "contacted",
+    "qualified",
+    "won",
+    "lost",
+    "closed_unknown",
     "closed"
 ]
+
+OPEN_LEAD_STATUSES = frozenset({"new", "contacted", "qualified"})
 
 
 TicketStatus = Literal[
@@ -94,6 +112,13 @@ class TaskResponse(BaseModel):
 
     created_at: datetime
 
+    # Goes up with every change (migration 011)
+    version: int = 1
+
+    # What the task is about, in the Action Center:
+    # kind, id, title, status, priority, assignee_id
+    subject: dict | None = None
+
 
 class TaskUpdate(BaseModel):
 
@@ -159,9 +184,27 @@ class LeadResponse(LeadCreate):
 
     business_id: UUID
 
-    status: LeadStatus
+    status: StoredLeadStatus
 
     created_at: datetime
+
+    # Outcome, assignee and version (migration 011)
+    assignee_id: UUID | None = None
+
+    version: int = 1
+
+    updated_at: datetime | None = None
+
+    # Why it was lost, or a remark on a win
+    outcome_reason: str | None = None
+
+    closed_at: datetime | None = None
+
+    # Entered by staff, in the currency's smallest
+    # unit (cents). None = not entered.
+    won_value_minor: int | None = None
+
+    currency: str | None = None
 
     phone: str | None = None
 
@@ -208,10 +251,104 @@ class LeadQualificationOverride(BaseModel):
 
 
 class LeadUpdate(BaseModel):
+    """
+    Change a lead's status, outcome or assignee.
+    Send only what changes.
+    """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
 
-    status: LeadStatus
+    status: LeadStatus | None = None
+
+    # A member of the business, or null for nobody
+    assignee_id: UUID | None = None
+
+    # Why the lead was lost, a remark on a win, or
+    # the reason for reopening a closed lead
+    outcome_reason: str | None = Field(
+        default=None, min_length=1, max_length=500
+    )
+
+    # For a won lead. null = not entered.
+    won_value_minor: int | None = Field(
+        default=None, ge=0, le=9_999_999_999_999
+    )
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to change.")
+
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("The status cannot be set to null.")
+
+        if self.status == "lost" and not self.outcome_reason:
+            raise ValueError("Give a reason when a lead is lost.")
+
+        if self.won_value_minor is not None and self.status not in (
+            None, "won"
+        ):
+            raise ValueError("Only a won lead has a value.")
+
+        return self
+
+
+# =========================================
+# LEAD HISTORY (v0.7 step 5)
+# =========================================
+
+class LeadActivityResponse(BaseModel):
+    """One entry in a lead's history (migration 011)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    # created, status_changed, reopened, assigned,
+    # priority_overridden, note, contact_attempt
+    type: str
+
+    # None = the customer or the system
+    actor_id: UUID | None = None
+
+    note: str | None = None
+
+    metadata: dict = Field(default_factory=dict)
+
+    occurred_at: datetime
+
+
+class LeadActivityCreate(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    type: Literal["note", "contact_attempt"] = "note"
+
+    note: str = Field(min_length=1, max_length=1000)
+
+
+class LeadDetailResponse(LeadResponse):
+
+    activities: list[LeadActivityResponse] = Field(default_factory=list)
+
+
+class MemberResponse(BaseModel):
+    """A member of the business, for choosing an assignee."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    user_id: UUID
+
+    email: str | None = None
+
+    role: str
 
 
 # =========================================
@@ -270,6 +407,13 @@ class TicketResponse(TicketCreate):
 
     created_at: datetime
 
+    # Assignee and version (migration 011)
+    assignee_id: UUID | None = None
+
+    version: int = 1
+
+    resolved_at: datetime | None = None
+
     # The follow-up task, if there is one
     task: TaskResponse | None = None
 
@@ -278,7 +422,21 @@ class TicketUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: TicketStatus
+    status: TicketStatus | None = None
+
+    # A member of the business, or null for nobody
+    assignee_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to change.")
+
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("The status cannot be set to null.")
+
+        return self
 
 
 # =========================================
@@ -292,7 +450,25 @@ KnowledgeGapStatus = Literal[
 ]
 
 
+class LinkedDocument(BaseModel):
+    """The document that answers a resolved gap."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    ref: str
+
+    title: str
+
+    status: str
+
+    version: int
+
+
 class KnowledgeGapResponse(BaseModel):
+
+    model_config = ConfigDict(extra="ignore")
 
     id: UUID
 
@@ -306,12 +482,33 @@ class KnowledgeGapResponse(BaseModel):
 
     created_at: datetime
 
+    # Grouping and links (migration 012). The
+    # defaults describe a gap from before it.
+    occurrence_count: int = 1
+
+    last_seen_at: datetime | None = None
+
+    linked_document_id: UUID | None = None
+
+    # The document's version when the gap was resolved.
+    linked_document_version: int | None = None
+
+    linked_document: LinkedDocument | None = None
+
+    resolved_by: UUID | None = None
+
+    resolved_at: datetime | None = None
+
 
 class KnowledgeGapUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
     status: KnowledgeGapStatus
+
+    # Needed to resolve a gap: the published
+    # document that answers the question.
+    linked_document_id: UUID | None = None
 
 
 # =========================================
@@ -457,6 +654,205 @@ class KnowledgeDocumentResponse(BaseModel):
     created_at: datetime
 
     updated_at: datetime
+
+
+# =========================================
+# KNOWLEDGE WORKFLOW (v0.7 step 6)
+# =========================================
+# Any member writes a draft. Owners and
+# administrators publish it.
+
+MAX_KNOWLEDGE_DRAFTS = 100
+
+
+class KnowledgeDraftCreate(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    # The document this draft changes. Leave out
+    # for a draft of a new document.
+    document_id: UUID | None = None
+
+    # The knowledge gap this draft answers, if any.
+    gap_id: UUID | None = None
+
+    title: str = Field(min_length=1, max_length=150)
+
+    category: KnowledgeCategory
+
+    keywords: list[Keyword] = Field(
+        default_factory=list,
+        max_length=20
+    )
+
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class KnowledgeDraftUpdate(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    title: str | None = Field(
+        default=None, min_length=1, max_length=150
+    )
+
+    category: KnowledgeCategory | None = None
+
+    keywords: list[Keyword] | None = Field(
+        default=None, max_length=20
+    )
+
+    content: str | None = Field(
+        default=None, min_length=1, max_length=4000
+    )
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to change.")
+
+        if any(
+            getattr(self, field) is None
+            for field in self.model_fields_set
+        ):
+            raise ValueError("Fields cannot be set to null.")
+
+        return self
+
+
+class KnowledgeDraftResponse(BaseModel):
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    business_id: UUID
+
+    document_id: UUID | None = None
+
+    # The document's version when the draft was started.
+    base_version: int | None = None
+
+    gap_id: UUID | None = None
+
+    title: str
+
+    category: str
+
+    keywords: list[str]
+
+    content: str
+
+    author_id: UUID | None = None
+
+    updated_by: UUID | None = None
+
+    version: int
+
+    created_at: datetime
+
+    updated_at: datetime
+
+
+class KnowledgeDraftPublish(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The version of the published document the
+    # approver compared the draft with.
+    document_version: int | None = Field(default=None, ge=1)
+
+
+class KnowledgeVersionResponse(BaseModel):
+    """An earlier version of a document."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    document_id: UUID
+
+    version: int
+
+    title: str
+
+    category: str
+
+    keywords: list[str]
+
+    content: str
+
+    status: str
+
+    updated_by: UUID | None = None
+
+    valid_from: datetime
+
+    valid_to: datetime
+
+
+class KnowledgeRollback(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+
+
+class KnowledgePreviewRequest(BaseModel):
+    """A test question, answered as if the draft were published."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True
+    )
+
+    question: str = Field(min_length=1, max_length=500)
+
+    document_id: UUID | None = None
+
+    title: str = Field(min_length=1, max_length=150)
+
+    category: KnowledgeCategory
+
+    keywords: list[Keyword] = Field(
+        default_factory=list,
+        max_length=20
+    )
+
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class KnowledgePreviewSource(BaseModel):
+
+    ref: str
+
+    title: str
+
+    is_draft: bool
+
+
+class KnowledgePreviewResponse(BaseModel):
+
+    answer: str
+
+    requires_human: bool
+
+    knowledge_gap: bool
+
+    # Documents the assistant used for its answer.
+    sources: list[KnowledgePreviewSource]
+
+    # The draft was among the documents matched to
+    # the question and shown to the assistant.
+    draft_matched: bool
+
+    # The assistant named the draft as a source.
+    draft_used: bool
 
 
 # =========================================
@@ -620,6 +1016,10 @@ class BusinessSettingsResponse(BaseModel):
     # 09:00 to 17:00.
     follow_up_hours: dict[str, list[str]] = Field(default_factory=dict)
 
+    # The currency won amounts are entered in
+    # (migration 011)
+    currency: str = "USD"
+
 
 class BusinessSettingsUpdate(BaseModel):
 
@@ -647,6 +1047,14 @@ class BusinessSettingsUpdate(BaseModel):
     )
 
     follow_up_hours: dict[str, tuple[ClockTime, ClockTime]] | None = None
+
+    # Three-letter code, for example USD
+    currency: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$"
+        )
+    ] | None = None
 
     @field_validator("allowed_origins")
     @classmethod
@@ -780,9 +1188,127 @@ class CustomerErasureRequest(BaseModel):
 
 class CustomerErasureResponse(BaseModel):
 
+    model_config = ConfigDict(extra="ignore")
+
     leads: int
 
     support_tickets: int
+
+    # Since migration 013: the customer's conversations,
+    # and alerts about the deleted records that were
+    # still waiting to be sent.
+    conversations: int = 0
+
+    alerts_cancelled: int = 0
+
+
+# =========================================
+# TEAM (v0.7 step 7)
+# =========================================
+# Owners invite people, change roles and remove
+# members. A business keeps at least one owner.
+
+MemberRole = Literal["owner", "admin", "agent"]
+
+
+class InvitationCreate(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+
+    role: MemberRole = "agent"
+
+
+class InvitationResponse(BaseModel):
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    email: str
+
+    role: MemberRole
+
+    status: Literal["pending", "accepted", "revoked", "expired"]
+
+    invited_by: UUID | None = None
+
+    created_at: datetime
+
+    expires_at: datetime
+
+
+class InvitationResult(BaseModel):
+    """An invitation and what happened to its email."""
+
+    invitation: InvitationResponse
+
+    # sent: a link to choose a password was emailed.
+    # existing_account: the person already has an
+    #     account and joins by signing in.
+    # failed: no email could be sent. The invitation
+    #     still stands.
+    delivery: Literal["sent", "existing_account", "failed"]
+
+    emailed: bool
+
+
+class MemberUpdate(BaseModel):
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: MemberRole
+
+
+# =========================================
+# PRIVACY REQUESTS AND AUDIT LOG (v0.7 step 7)
+# =========================================
+
+class PrivacyRequestResponse(BaseModel):
+    """A customer's request to have their data deleted."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    request_type: str
+
+    # Removed once the request has been handled.
+    email: str | None = None
+
+    status: Literal["pending", "completed", "declined"]
+
+    # How many records were deleted.
+    outcome: dict | None = None
+
+    handled_by: UUID | None = None
+
+    handled_at: datetime | None = None
+
+    created_at: datetime
+
+
+class AuditEntryResponse(BaseModel):
+    """One sensitive action. Holds no customer details."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: UUID
+
+    actor_id: UUID | None = None
+
+    actor_type: str
+
+    action: str
+
+    object_type: str | None = None
+
+    object_id: UUID | None = None
+
+    metadata: dict
+
+    created_at: datetime
 
 
 # =========================================

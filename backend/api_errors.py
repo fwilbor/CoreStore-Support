@@ -19,7 +19,12 @@ Every response, on every route, carries an
 X-Request-ID header for tracing.
 """
 
+import logging
+import time
+
 from uuid import uuid4
+
+import config_check
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import (
@@ -103,6 +108,12 @@ def is_v1(request: Request) -> bool:
     return request.url.path.startswith(V1_PREFIX)
 
 
+access_log = logging.getLogger("corestore.access")
+
+# Answered over plain http too: the host's own checks.
+OPEN_PATHS = ("/health", "/ready")
+
+
 def install(app: FastAPI) -> None:
     """Add the request ID and the /api/v1 error format."""
 
@@ -111,9 +122,58 @@ def install(app: FastAPI) -> None:
 
         request.state.request_id = str(uuid4())
 
-        response = await call_next(request)
+        started = time.perf_counter()
+
+        production = config_check.production_mode()
+
+        # In production the host ends HTTPS and says
+        # so in X-Forwarded-Proto. A request it
+        # received over plain http is refused. Health
+        # checks from inside the host carry no such
+        # header and are let through.
+        if (
+            production
+            and request.headers.get("x-forwarded-proto", "https")
+                .split(",")[0].strip().lower() == "http"
+            and request.url.path not in OPEN_PATHS
+        ):
+
+            response = JSONResponse(
+                status_code=400,
+                content={"detail": "HTTPS is required."}
+            )
+
+        else:
+
+            response = await call_next(request)
 
         response.headers["X-Request-ID"] = request.state.request_id
+
+        response.headers["X-Content-Type-Options"] = "nosniff"
+
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        if production:
+
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains"
+            )
+
+        # One line per request: which route, the
+        # result and how long it took. The route is
+        # its pattern ("/api/admin/leads/{lead_id}"),
+        # so no record IDs, and never the query, the
+        # body or who asked.
+        route = request.scope.get("route")
+
+        access_log.info(
+            "request id=%s method=%s route=%s status=%s ms=%d",
+            request.state.request_id,
+            request.method,
+            getattr(route, "path", "unmatched"),
+            response.status_code,
+            (time.perf_counter() - started) * 1000
+        )
 
         return response
 

@@ -230,3 +230,17 @@ body.widget-body {
   color: var(--muted);
   font-size: 11px;
 }
+
+
+/* Ask for deletion (v0.7 step 7) */
+
+.widget-footer {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.widget-footer .deletion-request {
+  margin-bottom: 6px;
+}
+

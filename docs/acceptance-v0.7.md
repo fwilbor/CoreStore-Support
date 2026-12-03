@@ -1,0 +1,61 @@
+# CoreStore Support v0.7 — Acceptance Record
+
+The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
+
+**Date of this record:** 2026-12-03
+**Automated result:** 773 backend tests pass (`python -m pytest -q`), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+
+**How to read the columns**
+
+- **Automated** — a test that runs on every change. "DB" means `migrations/tests/security_checks.sql`, run against a real Postgres with every migration applied.
+- **Checked in a browser** — driven in headless Chrome against a stand-in API during the build. Not repeated automatically.
+- **Still to do on the real deployment** — what nobody has yet seen work against the real Supabase, OpenAI, Resend and host.
+
+No test has yet been run against the production services. The pilot should not start until the last column is worked through.
+
+| ID | What it asks | Automated | Checked in a browser | Still to do on the real deployment |
+|---|---|---|---|---|
+| AT-01 | The earlier tests still pass | The whole suite. Changed behaviour is listed in `CHANGELOG.md` | | |
+| AT-02 | Two businesses in one deployment: right branding and knowledge, no leak | `test_public_sessions.py`, `test_widget.py` | Widget, step 4 | Install the widget on two real websites |
+| AT-03 | Tampered slug, session or record ID is refused | `test_public_sessions.py` | | |
+| AT-04 | An agent cannot publish knowledge or invite members, in the API or the database | `test_knowledge_workflow.py`, `test_team_privacy.py`, DB | Steps 6 and 7 | Sign in as a real agent account |
+| AT-05 | Switching business clears the previous one; a late answer cannot fill the new one | | Steps 5, 6 and 7 | With a real account in two businesses |
+| AT-06 | Missing, invalid or expired sign-in gets 401 and nothing is called | `test_public_sessions.py`, `test_auth.py`, the "sign-in required" tests in each admin test file | | Let a real session expire |
+| AT-07 | Prompt injection gets no unauthorised action or secret | `test_public_sessions.py` (the model's reply is a stand-in) | | Try injection questions against the real model |
+| AT-08 | A follow-up is understood from the server's own copy of the chat | `test_public_sessions.py` | | Ask a follow-up of the real model |
+| AT-09 | A missing price or budget stays unknown | `test_intake.py`, `test_public_sessions.py` | | |
+| AT-10 | Qualification is reproducible and an override is recorded | `test_intake.py`, `test_business_api.py` | | |
+| AT-11 | Cancel or no consent creates nothing | `test_public_sessions.py` | | |
+| AT-12 | A double-click creates one record | `test_public_sessions.py`, DB | | |
+| AT-13 | The same key with a different body gets 409 | `test_public_sessions.py`, DB | | |
+| AT-14 | A rolled-back save leaves no stray alert or task | DB | | |
+| AT-15 | A crashed worker's job is recovered once; an uncertain send is visible | `test_alerts.py`, DB | | Stop the real worker mid-send |
+| AT-16 | A permanent failure stops retrying and is visible | `test_alerts.py`, DB | | Send to a real invalid address |
+| AT-17 | A new lead has a follow-up and an alert | DB | | Submit a real lead and receive the email |
+| AT-18 | An edit based on an old version is refused | `test_command_center.py`, DB | Step 5 | |
+| AT-19 | Only published knowledge is used; a change takes effect | `test_knowledge_workflow.py`, DB | Step 6 | Publish and ask the real model |
+| AT-20 | A recorded gap has personal details removed, and never blocks the answer | `test_knowledge_workflow.py` | | |
+| AT-21 | Rate and spend caps: 429 or a safe answer, and no further paid AI request | `test_release_gates.py`, `test_safeguards.py`, DB | | Set a small allowance on the real deployment and reach it; run two API processes and confirm they share a limit |
+| AT-22 | Transcript unticked means none is kept | `test_public_sessions.py`, DB | | |
+| AT-23 | A deletion request deletes the right customer only, and cancels unsent alerts | `test_team_privacy.py`, DB | Step 7 | |
+| AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px | A real phone, and a screen reader |
+| AT-25 | Metrics: right denominators, timezones, missing values, currency | `test_command_center.py`, DB | Step 5 | |
+| AT-26 | An outage gives a clear error, never a false success, and recovers | `test_release_gates.py` (database down and back, AI provider down and back), `test_alerts.py` (email provider), `test_public_sessions.py` (a save that fails answers 503) | | Pause the real database briefly and watch the customer page and `/ready` |
+| AT-27 | Production: https, restricted websites, no development token, no secret in the bundle | `test_release_gates.py`, `frontend/scripts/check-bundle.mjs` | | Section 8 of `docs/deployment.md` on the real host |
+| AT-28 | A backup can be restored within the targets | `test_database_security.py` runs `restore_drill.py` between two throwaway databases | | **Run the drill against the production database** and record it in `docs/runbooks.md` |
+
+## Gate for step 8
+
+| Gate | Status |
+|---|---|
+| AT-21 | Passes in tests. To confirm with two real processes |
+| AT-26 | Passes in tests. To confirm against the real services |
+| AT-27 | Passes in tests. To confirm on the real host |
+| AT-28 | The drill is proven on throwaway databases. **Not yet run against production** |
+
+## Not covered by any test
+
+- Accessibility beyond the 320px and keyboard checks: no screen-reader pass has been done (WCAG 2.2 AA is a design target, not a claim).
+- Response-time targets (specification section 12): no load test has been run.
+- The invitation email, its link and the choose-a-password step against real Supabase Auth.
+- CI itself: the workflow has not yet run on GitHub.

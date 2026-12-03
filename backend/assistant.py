@@ -7,6 +7,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
+
+import spend
 from pydantic import ValidationError
 
 from schemas import (
@@ -269,12 +271,14 @@ def ask_assistant(
     question: str,
     business: dict,
     knowledge_base: dict,
-    history: list[ChatTurn] | None = None
+    history: list[ChatTurn] | None = None,
+    business_id: str | None = None
 ) -> AssistantResponse:
     """The answer alone, in its original shape."""
 
     analysis = analyze(
-        question, business, knowledge_base, history
+        question, business, knowledge_base, history,
+        business_id=business_id
     ).response
 
     return AssistantResponse(
@@ -294,7 +298,8 @@ def analyze(
     business: dict,
     knowledge_base: dict,
     history: list[ChatTurn] | None = None,
-    known_facts: dict | None = None
+    known_facts: dict | None = None,
+    business_id: str | None = None
 ) -> AssistantResult:
     """
     Ask the AI model. Returns the answer, the intent
@@ -302,6 +307,11 @@ def analyze(
 
     known_facts: fact name -> the customer's words,
     from earlier in the conversation.
+
+    business_id: whose daily AI allowance pays for
+    the request (see spend.py). With no room left,
+    or too many requests already being answered,
+    the model is not called.
     """
 
     history = history or []
@@ -350,6 +360,34 @@ def analyze(
         documents,
         known_facts
     )
+
+    reservation = None
+
+    if business_id is not None:
+
+        reservation = spend.reserve(business_id)
+
+        if reservation is None:
+
+            return AssistantResult(fallback_response(
+                "Our assistant has answered as many questions "
+                "as it can today. Please ask for a person "
+                "and we will get back to you."
+            ))
+
+    if not spend.take_slot():
+
+        if reservation is not None:
+            spend.settle(reservation, 0, 0)
+
+        return AssistantResult(fallback_response(
+            "Our assistant is busy right now. Please try "
+            "again in a moment."
+        ))
+
+    # What the request used. Unknown until the model
+    # reports it: the whole reservation then counts.
+    usage = {"tokens_in": None, "tokens_out": None}
 
     try:
 
@@ -411,6 +449,18 @@ def analyze(
         return AssistantResult(fallback_response(
             "Our assistant is temporarily unavailable."
         ))
+
+    finally:
+
+        spend.free_slot()
+
+        if reservation is not None:
+
+            spend.settle(
+                reservation,
+                usage["tokens_in"],
+                usage["tokens_out"]
+            )
 
 
 # ==========================================

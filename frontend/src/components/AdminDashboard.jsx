@@ -18,7 +18,16 @@ import {
   Lock,
   Bell,
   Code2,
+  ListChecks,
+  UsersRound,
+  KeyRound,
 } from "lucide-react";
+
+import ActionCenter from "./ActionCenter";
+
+import LeadDetail from "./LeadDetail";
+
+import MetricsPanel from "./MetricsPanel";
 
 import AlertsPanel from "./AlertsPanel";
 
@@ -36,19 +45,29 @@ import LeadQualification
 
 import PrivacySettings from "./PrivacySettings";
 
+import TeamSettings from "./TeamSettings";
+
+import KnowledgeGaps from "./KnowledgeGaps";
+
 import {
   getAdminBusinesses,
   getAdminProfile,
   getLeads,
   getTickets,
   getKnowledgeGaps,
-  updateLeadStatus,
   overrideLeadPriority,
-  updateTicketStatus,
-  updateKnowledgeGapStatus,
+  updateKnowledgeGap,
   getKnowledgeDocuments,
   createKnowledgeDocument,
   updateKnowledgeDocument,
+  getKnowledgeDrafts,
+  createKnowledgeDraft,
+  updateKnowledgeDraft,
+  deleteKnowledgeDraft,
+  publishKnowledgeDraft,
+  getKnowledgeVersions,
+  rollbackKnowledgeDocument,
+  previewKnowledge,
   getBusinessSettings,
   updateBusinessSettings,
   getPrivacySettings,
@@ -61,7 +80,34 @@ import {
   updateAlertSettings,
   getInstallSettings,
   updateInstallSettings,
+  getLeadsPage,
+  getTicketsPage,
+  getLeadDetail,
+  addLeadActivity,
+  getOpenTasks,
+  getMembers,
+  getMetrics,
+  updateLead,
+  updateTicket,
+  getInvitations,
+  inviteMember,
+  resendInvitation,
+  revokeInvitation,
+  updateMemberRole,
+  removeMember,
+  getPrivacyRequests,
+  completePrivacyRequest,
+  declinePrivacyRequest,
+  getAuditLog,
 } from "../services/api";
+
+import {
+  LEAD_STATUSES,
+  isClosed,
+  leadStatusLabel,
+  leadStatusValue,
+  memberName,
+} from "../services/leadStatuses";
 
 import {
   authConfigured,
@@ -74,24 +120,12 @@ import {
 // 1. DASHBOARD CONFIGURATION
 // ==========================================
 
-const LEAD_STATUSES = [
-  { value: "new", label: "New" },
-  { value: "contacted", label: "Contacted" },
-  { value: "qualified", label: "Qualified" },
-  { value: "closed", label: "Closed" },
-];
+// Lead statuses: see services/leadStatuses.js
 
 const TICKET_STATUSES = [
   { value: "open", label: "Open" },
   { value: "in_progress", label: "In progress" },
   { value: "resolved", label: "Resolved" },
-];
-
-// IMP-017
-const GAP_STATUSES = [
-  { value: "open", label: "Open" },
-  { value: "resolved", label: "Added to knowledge base" },
-  { value: "dismissed", label: "Dismissed" },
 ];
 
 // Remembers the last business chosen by users
@@ -131,6 +165,11 @@ const NAV_ITEMS = [
     Icon: LayoutDashboard,
   },
   {
+    value: "actions",
+    label: "Action Center",
+    Icon: ListChecks,
+  },
+  {
     value: "leads",
     label: "Customer Leads",
     Icon: Users,
@@ -166,6 +205,11 @@ const NAV_ITEMS = [
     Icon: Code2,
   },
   {
+    value: "team",
+    label: "Team",
+    Icon: UsersRound,
+  },
+  {
     value: "privacy",
     label: "Privacy",
     Icon: Lock,
@@ -175,6 +219,63 @@ const NAV_ITEMS = [
 // Roles that may edit the knowledge base and
 // business profile (v0.7). Agents can read.
 const EDITOR_ROLES = ["owner", "admin"];
+
+// How many activity log entries the API sends at
+// a time.
+const AUDIT_PAGE = 50;
+
+const MIN_PASSWORD = 8;
+
+
+// ==========================================
+// ARRIVING FROM AN INVITATION EMAIL (v0.7 step 7)
+// ==========================================
+// The link in the email ends at this page with a
+// one-time sign-in after the "#". It is read once,
+// when the page loads, and taken out of the address
+// bar straight away so it is not left in the
+// browser's history.
+
+function readArrivalLink() {
+
+  const hash = window.location.hash.replace(/^#/, "");
+
+  if (!hash) return null;
+
+  const params = new URLSearchParams(hash);
+
+  const accessToken = params.get("access_token");
+
+  const refreshToken = params.get("refresh_token");
+
+  const problem =
+    params.get("error_description") ?? params.get("error");
+
+  if (!accessToken && !problem) return null;
+
+  window.history.replaceState(
+    null,
+    "",
+    window.location.pathname + window.location.search
+  );
+
+  if (
+    problem ||
+    !refreshToken ||
+    !["invite", "recovery"].includes(params.get("type"))
+  ) {
+    return { problem: true };
+  }
+
+  return { accessToken, refreshToken };
+
+}
+
+const arrivalLink = readArrivalLink();
+
+const LINK_EXPIRED =
+  "This link has expired or has already been used. " +
+  "Ask the business owner to send the invitation again.";
 
 
 // ==========================================
@@ -203,44 +304,71 @@ function formatStatus(status, options) {
 }
 
 
-// Group open gaps by question so repeated
-// questions rise to the top (IMP-017).
+// The first page of leads or tickets (v0.7 step 5).
+// Before migration 011 is run there are no pages:
+// the whole list is read instead, as before.
 
-function normalizeQuestion(question) {
+async function firstPage(getPaged, getAll, token, businessId, status) {
 
-  return question
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  try {
 
-}
+    return await getPaged(token, businessId, {
+      status: status || undefined,
+    });
 
-function summarizeGaps(gaps, limit = 5) {
+  } catch (pageError) {
 
-  const groups = new Map();
+    if (pageError.status !== 503) throw pageError;
 
-  for (const gap of gaps) {
+    const rows = await getAll(token, businessId);
 
-    if (gap.status !== "open") continue;
-
-    const key = normalizeQuestion(gap.question);
-
-    const group = groups.get(key);
-
-    if (group) {
-      group.count += 1;
-    } else {
-      groups.set(key, { question: gap.question, count: 1 });
-    }
+    return {
+      rows: status && Array.isArray(rows)
+        ? rows.filter(
+            (row) => leadStatusValue(row.status) === status
+          )
+        : rows,
+      nextCursor: null,
+    };
 
   }
 
-  return [...groups.values()]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
+}
+
+
+// The dates for "the last N days" where the
+// business is, both included.
+
+function metricsRange(days, zone) {
+
+  let today;
+
+  try {
+
+    // en-CA writes a date as YYYY-MM-DD
+    today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone || "UTC",
+    }).format(new Date());
+
+  } catch {
+
+    today = new Date().toISOString().slice(0, 10);
+
+  }
+
+  const start = new Date(`${today}T00:00:00Z`);
+
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+
+  return { from: start.toISOString().slice(0, 10), to: today };
 
 }
+
+
+const CONFLICT_MESSAGE =
+  "Someone else changed this record while you had it open. " +
+  "The latest version is shown now: check it, then make your " +
+  "change again.";
 
 
 // ==========================================
@@ -323,6 +451,19 @@ export default function AdminDashboard() {
   const [knowledgeUnavailable, setKnowledgeUnavailable] =
     useState(false);
 
+  // Knowledge workflow (v0.7 step 6). Drafts need
+  // migration 012: until it is run the knowledge
+  // base works as before, without them.
+
+  const [drafts, setDrafts] = useState([]);
+
+  const [draftsAvailable, setDraftsAvailable] = useState(false);
+
+  // The knowledge gap a new draft is being written
+  // for: { gap_id, question, title, category }.
+
+  const [draftSeed, setDraftSeed] = useState(null);
+
   // Privacy (IMP-014). null = not loaded.
 
   const [retentionDays, setRetentionDays] = useState(null);
@@ -337,6 +478,74 @@ export default function AdminDashboard() {
   // null when they cannot be loaded.
   const [installSettings, setInstallSettings] = useState(null);
 
+  // Owner command center (v0.7 step 5)
+
+  // Where the next page of each list starts.
+  // null = everything is loaded.
+  const [leadCursor, setLeadCursor] = useState(null);
+
+  const [ticketCursor, setTicketCursor] = useState(null);
+
+  // "" = every status
+  const [leadFilter, setLeadFilter] = useState("");
+
+  const [ticketFilter, setTicketFilter] = useState("");
+
+  // Open follow-ups, for the Action Center
+  const [tasks, setTasks] = useState([]);
+
+  const [tasksUnavailable, setTasksUnavailable] = useState(false);
+
+  const [members, setMembers] = useState([]);
+
+  // Team, deletion requests and activity log
+  // (v0.7 step 7). "Available" is false before
+  // migration 013 is run, or when the signed-in
+  // role may not see them.
+  const [invitations, setInvitations] = useState([]);
+
+  const [invitationsAvailable, setInvitationsAvailable] =
+    useState(false);
+
+  const [privacyRequests, setPrivacyRequests] = useState([]);
+
+  const [auditLog, setAuditLog] = useState([]);
+
+  const [auditMore, setAuditMore] = useState(false);
+
+  const [requestsAvailable, setRequestsAvailable] = useState(false);
+
+  // Someone who arrived from an invitation email:
+  // "checking" while the link is confirmed, then
+  // "password" while they choose a password.
+  const [welcome, setWelcome] = useState(
+    arrivalLink && !arrivalLink.problem && supabase
+      ? "checking"
+      : null
+  );
+
+  const [newPassword, setNewPassword] = useState("");
+
+  const [repeatPassword, setRepeatPassword] = useState("");
+
+  const [metrics, setMetrics] = useState(null);
+
+  // "loading", "ready" or "unavailable"
+  const [metricsState, setMetricsState] = useState("loading");
+
+  const [metricsDays, setMetricsDays] = useState(30);
+
+  // The lead shown on its own, if any
+  const [openLeadId, setOpenLeadId] = useState(null);
+
+  const [leadDetail, setLeadDetail] = useState(null);
+
+  const [leadDetailState, setLeadDetailState] = useState("loading");
+
+  // A status chosen in the list that needs more
+  // details (a value, a reason) before it is saved
+  const [pendingStatus, setPendingStatus] = useState(null);
+
 
   // Dashboard interface state
 
@@ -345,7 +554,11 @@ export default function AdminDashboard() {
 
   const [busy, setBusy] = useState(false);
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    arrivalLink && (arrivalLink.problem || !supabase)
+      ? LINK_EXPIRED
+      : ""
+  );
 
   const [success, setSuccess] = useState("");
 
@@ -353,6 +566,27 @@ export default function AdminDashboard() {
   // Prevent overlapping requests
 
   const requestRef = useRef(false);
+
+  // Which business's data may be put on screen.
+  // Raised whenever the business changes or the
+  // user signs out: an answer that was asked for
+  // before then is thrown away (AT-05).
+  const viewRef = useRef(0);
+
+  // The newest request for the numbers and for the
+  // open lead: an older answer is thrown away.
+  const metricsRequestRef = useRef(0);
+
+  const detailRequestRef = useRef(0);
+
+  // True once an invitation link has signed the
+  // person in: no password needs to be typed.
+  const sessionReadyRef = useRef(false);
+
+  const arrivalHandledRef = useRef(false);
+
+  // The business's timezone, for "the last 30 days"
+  const timezoneRef = useRef(null);
 
 
   // Restore the existing CoreStore theme
@@ -377,6 +611,41 @@ export default function AdminDashboard() {
   }, []);
 
 
+  // Confirm an invitation link, once.
+
+  useEffect(() => {
+
+    if (!arrivalLink || arrivalHandledRef.current) return;
+
+    arrivalHandledRef.current = true;
+
+    // A link that cannot be used is reported from
+    // the start (see the error state).
+    if (arrivalLink.problem || !supabase) return;
+
+    supabase.auth
+      .setSession({
+        access_token: arrivalLink.accessToken,
+        refresh_token: arrivalLink.refreshToken,
+      })
+      .then(({ error: linkError }) => {
+
+        if (linkError) throw linkError;
+
+        setWelcome("password");
+
+      })
+      .catch(() => {
+
+        setWelcome(null);
+
+        setError(LINK_EXPIRED);
+
+      });
+
+  }, []);
+
+
 // ==========================================
 // 5. CLEAR ADMINISTRATOR SESSION
 // ==========================================
@@ -386,6 +655,14 @@ export default function AdminDashboard() {
     setPassword("");
 
     setDevToken("");
+
+    sessionReadyRef.current = false;
+
+    setWelcome(null);
+
+    setNewPassword("");
+
+    setRepeatPassword("");
 
     setProfile(null);
 
@@ -399,6 +676,24 @@ export default function AdminDashboard() {
     supabase?.auth.signOut({ scope: "local" })
       .catch(() => {});
 
+    clearBusinessData();
+
+    setActiveTab("overview");
+
+    setSuccess("");
+
+  }
+
+
+  // Remove everything that belongs to the business
+  // on screen. Used on sign-out and before another
+  // business is loaded, so one business's records
+  // are never shown under another's name.
+
+  function clearBusinessData() {
+
+    viewRef.current += 1;
+
     setLeads([]);
 
     setTickets([]);
@@ -408,6 +703,12 @@ export default function AdminDashboard() {
     setGapsUnavailable(false);
 
     setDocuments([]);
+
+    setDrafts([]);
+
+    setDraftsAvailable(false);
+
+    setDraftSeed(null);
 
     setBusinessSettings(null);
 
@@ -421,9 +722,41 @@ export default function AdminDashboard() {
 
     setInstallSettings(null);
 
-    setActiveTab("overview");
+    setLeadCursor(null);
 
-    setSuccess("");
+    setTicketCursor(null);
+
+    setLeadFilter("");
+
+    setTicketFilter("");
+
+    setTasks([]);
+
+    setTasksUnavailable(false);
+
+    setMembers([]);
+
+    setInvitations([]);
+
+    setInvitationsAvailable(false);
+
+    setPrivacyRequests([]);
+
+    setAuditLog([]);
+
+    setAuditMore(false);
+
+    setRequestsAvailable(false);
+
+    setMetrics(null);
+
+    setMetricsState("loading");
+
+    setOpenLeadId(null);
+
+    setLeadDetail(null);
+
+    setPendingStatus(null);
 
   }
 
@@ -454,18 +787,51 @@ export default function AdminDashboard() {
   // user's businesses; otherwise the current one
   // (or, on sign-in, the last one used) is loaded.
 
-  async function loadRecords(event, targetBusinessId) {
+  // notice: shown instead of the usual message when
+  // the records were reloaded for a reason the user
+  // should know about.
+
+  async function loadRecords(event, targetBusinessId, notice) {
 
     event?.preventDefault();
 
     if (
       requestRef.current ||
-      (!authorized && !credentialsEntered)
+      (
+        !authorized &&
+        !credentialsEntered &&
+        !sessionReadyRef.current
+      )
     ) {
       return;
     }
 
     requestRef.current = true;
+
+    // Switching business: the other business's
+    // records leave the screen now, not when the
+    // new ones arrive.
+    const switching = Boolean(
+      authorized &&
+      targetBusinessId &&
+      targetBusinessId !== businessId
+    );
+
+    if (switching) {
+
+      clearBusinessData();
+
+      setProfile(null);
+
+      setBusinessId(targetBusinessId);
+
+    }
+
+    const view = viewRef.current;
+
+    const leadStatus = switching ? "" : leadFilter;
+
+    const ticketStatus = switching ? "" : ticketFilter;
 
     setBusy(true);
 
@@ -476,7 +842,11 @@ export default function AdminDashboard() {
     try {
 
       // Sign in with Supabase Auth on first load
-      if (!authorized && signInMethod === "account") {
+      if (
+        !authorized &&
+        signInMethod === "account" &&
+        !sessionReadyRef.current
+      ) {
 
         if (!supabase) {
           throw new Error("AUTH_NOT_CONFIGURED");
@@ -523,16 +893,24 @@ export default function AdminDashboard() {
         ) ?? businessList[0]
       ).business_id;
 
-      const [profileData, leadData, ticketData] =
+      const [profileData, leadPage, ticketPage] =
         await Promise.all([
 
           getAdminProfile(token, selectedId),
 
-          getLeads(token, selectedId),
+          firstPage(
+            getLeadsPage, getLeads, token, selectedId, leadStatus
+          ),
 
-          getTickets(token, selectedId),
+          firstPage(
+            getTicketsPage, getTickets, token, selectedId, ticketStatus
+          ),
 
         ]);
+
+      const leadData = leadPage.rows;
+
+      const ticketData = ticketPage.rows;
 
       if (
         !Array.isArray(leadData) ||
@@ -545,6 +923,9 @@ export default function AdminDashboard() {
 
       }
 
+      // The business changed while this was loading.
+      if (view !== viewRef.current) return;
+
       setProfile(profileData);
 
       setBusinesses(businessList);
@@ -556,6 +937,10 @@ export default function AdminDashboard() {
       setLeads(leadData);
 
       setTickets(ticketData);
+
+      setLeadCursor(leadPage.nextCursor);
+
+      setTicketCursor(ticketPage.nextCursor);
 
       // Knowledge gaps are optional: the rest of
       // the dashboard works if they fail to load
@@ -607,6 +992,28 @@ export default function AdminDashboard() {
         setBusinessSettings(null);
 
         setKnowledgeUnavailable(true);
+
+      }
+
+      // Drafts are optional (they need migration 012).
+      try {
+
+        const draftData =
+          await getKnowledgeDrafts(token, selectedId);
+
+        if (!Array.isArray(draftData)) {
+          throw new Error("Unexpected API response.");
+        }
+
+        setDrafts(draftData);
+
+        setDraftsAvailable(true);
+
+      } catch {
+
+        setDrafts([]);
+
+        setDraftsAvailable(false);
 
       }
 
@@ -671,17 +1078,64 @@ export default function AdminDashboard() {
           typeof installData?.slug === "string" ? installData : null
         );
 
+        timezoneRef.current = installData?.timezone ?? null;
+
       } catch {
 
         setInstallSettings(null);
 
+        timezoneRef.current = null;
+
       }
+
+      // Open follow-ups and the team (migrations
+      // 009 and 011) are optional as well.
+      await refreshTasks(token, selectedId);
+
+      try {
+
+        const memberData = await getMembers(token, selectedId);
+
+        setMembers(Array.isArray(memberData) ? memberData : []);
+
+      } catch {
+
+        setMembers([]);
+
+      }
+
+      // Invitations (owners), deletion requests and
+      // the activity log (owners and administrators)
+      // need migration 013.
+      await refreshTeam(token, selectedId, profileData.role);
+
+      await refreshPrivacy(token, selectedId, profileData.role);
 
       setAuthorized(true);
 
-      setSuccess(
-        "Business records loaded successfully."
+      // The numbers, and the lead that is open, load
+      // on their own: the rest does not wait.
+      loadMetrics(
+        selectedId,
+        switching ? 30 : metricsDays,
+        timezoneRef.current
       );
+
+      if (openLeadId && !switching) {
+        loadLeadDetail(openLeadId, selectedId);
+      }
+
+      if (notice) {
+
+        setError(notice);
+
+      } else {
+
+        setSuccess(
+          "Business records loaded successfully."
+        );
+
+      }
 
     } catch (requestError) {
 
@@ -723,117 +1177,11 @@ export default function AdminDashboard() {
       } else {
 
         setError(
-          "Unable to refresh records. " +
-          "Displayed information may be outdated."
-        );
-
-      }
-
-    } finally {
-
-      requestRef.current = false;
-
-      setBusy(false);
-
-    }
-
-  }
-
-
-// ==========================================
-// 7. UPDATE BUSINESS RECORD STATUS
-// ==========================================
-
-  async function changeStatus(
-    recordId,
-    newStatus,
-    recordType
-  ) {
-
-    if (
-      !authorized ||
-      requestRef.current
-    ) {
-      return;
-    }
-
-    requestRef.current = true;
-
-    setBusy(true);
-
-    setError("");
-
-    setSuccess("");
-
-    try {
-
-      const updaters = {
-        lead: [updateLeadStatus, setLeads],
-        ticket: [updateTicketStatus, setTickets],
-        gap: [updateKnowledgeGapStatus, setGaps],
-      };
-
-      const [updateStatus, setRecords] =
-        updaters[recordType];
-
-      const token = await currentToken();
-
-      if (!token) {
-        throw new Error("API request failed: 401");
-      }
-
-      const updatedRecord = await updateStatus(
-        recordId,
-        newStatus,
-        token,
-        businessId
-      );
-
-
-      // Update React state only after
-      // the backend confirms success.
-
-
-      setRecords((previousRecords) =>
-
-        previousRecords.map((record) =>
-
-          record.id === updatedRecord.id
-
-            ? updatedRecord
-
-            : record
-
-        )
-
-      );
-
-
-      setSuccess({
-        lead: "Lead status updated successfully.",
-        ticket: "Support ticket updated successfully.",
-        gap: "Knowledge gap updated successfully.",
-      }[recordType]);
-
-    } catch (requestError) {
-
-      const accessDenied =
-        requestError.message?.includes("401") ||
-        requestError.message?.includes("403");
-
-      if (accessDenied) {
-
-        clearSession();
-
-        setError(
-          "Administrator access expired or was revoked."
-        );
-
-      } else {
-
-        setError(
-          "Unable to confirm the status update. " +
-          "Refresh your records before trying again."
+          switching
+            ? "Unable to load this business. Choose " +
+              "\"Refresh records\" to try again."
+            : "Unable to refresh records. " +
+              "Displayed information may be outdated."
         );
 
       }
@@ -856,11 +1204,21 @@ export default function AdminDashboard() {
   // Runs one edit and reports the result.
   // Returns true when the backend confirmed it.
 
-  async function runEdit(edit, successMessage, conflictMessage) {
+  // onConflict runs after a 409, once the edit has
+  // finished: for example to reload the record.
+
+  async function runEdit(
+    edit,
+    successMessage,
+    conflictMessage,
+    onConflict
+  ) {
 
     if (!authorized || requestRef.current) {
       return false;
     }
+
+    let conflicted = false;
 
     requestRef.current = true;
 
@@ -880,7 +1238,11 @@ export default function AdminDashboard() {
 
       await edit(token);
 
-      setSuccess(successMessage);
+      setSuccess(
+        typeof successMessage === "function"
+          ? successMessage()
+          : successMessage
+      );
 
       return true;
 
@@ -904,11 +1266,21 @@ export default function AdminDashboard() {
 
       } else if (message.includes("409")) {
 
+        conflicted = true;
+
         setError(
-          conflictMessage ??
+          (
+            typeof conflictMessage === "function"
+              ? conflictMessage(requestError)
+              : conflictMessage
+          ) ??
           "Your knowledge base has reached its limit " +
           "of 200 documents."
         );
+
+      } else if (message.includes("429")) {
+
+        setError("Too many requests. Wait a while and try again.");
 
       } else {
 
@@ -925,6 +1297,8 @@ export default function AdminDashboard() {
       requestRef.current = false;
 
       setBusy(false);
+
+      if (conflicted) onConflict?.();
 
     }
 
@@ -948,7 +1322,7 @@ export default function AdminDashboard() {
   }
 
 
-  function changeDocument(documentId, changes) {
+  function changeDocument(documentId, changes, version) {
 
     return runEdit(async (token) => {
 
@@ -956,7 +1330,8 @@ export default function AdminDashboard() {
         documentId,
         changes,
         token,
-        businessId
+        businessId,
+        version
       );
 
       setDocuments((previous) =>
@@ -965,7 +1340,286 @@ export default function AdminDashboard() {
         )
       );
 
-    }, "Knowledge document updated.");
+    }, "Knowledge document updated.", CONFLICT_MESSAGE, reloadKnowledge);
+
+  }
+
+
+// ==========================================
+// 7c. KNOWLEDGE WORKFLOW (v0.7 step 6)
+// ==========================================
+// Drafts, publishing, rollback, test questions,
+// and gaps linked to the document that answers
+// them.
+
+  // Fetch documents, drafts and gaps again: after
+  // a publish (which can touch all three) or when
+  // someone else changed what is on screen. The
+  // answer is dropped if the business has changed
+  // in the meantime.
+
+  async function reloadKnowledge() {
+
+    const view = viewRef.current;
+
+    const target = businessId;
+
+    try {
+
+      const token = await currentToken();
+
+      if (!token) return;
+
+      const [documentData, draftData, gapData] =
+        await Promise.allSettled([
+          getKnowledgeDocuments(token, target),
+          getKnowledgeDrafts(token, target),
+          getKnowledgeGaps(token, target),
+        ]);
+
+      if (view !== viewRef.current) return;
+
+      if (Array.isArray(documentData.value)) {
+        setDocuments(documentData.value);
+      }
+
+      if (Array.isArray(draftData.value)) {
+        setDrafts(draftData.value);
+      }
+
+      if (Array.isArray(gapData.value)) {
+        setGaps(gapData.value);
+      }
+
+    } catch {
+
+      // What is on screen stays as it was.
+
+    }
+
+  }
+
+
+  // Create a draft (draft is null) or change one.
+  // values holds the wording and, for a new draft,
+  // document_id or gap_id.
+
+  function saveDraft(draft, values) {
+
+    return runEdit(
+      async (token) => {
+
+        const saved = draft
+          ? await updateKnowledgeDraft(
+              draft.id,
+              values,
+              token,
+              businessId,
+              draft.version
+            )
+          : await createKnowledgeDraft(values, token, businessId);
+
+        setDrafts((previous) => [
+          saved,
+          ...previous.filter((entry) => entry.id !== saved.id),
+        ]);
+
+      },
+      canEdit
+        ? "Draft saved. Customers will not see it until it is published."
+        : "Draft saved. An owner or administrator can now publish it.",
+      draft
+        ? CONFLICT_MESSAGE
+        : "This could not be saved as a new draft: the document " +
+          "already has one, or too many drafts are waiting. " +
+          "The latest drafts are shown now.",
+      reloadKnowledge
+    );
+
+  }
+
+
+  function discardDraft(draft) {
+
+    return runEdit(async (token) => {
+
+      await deleteKnowledgeDraft(draft.id, token, businessId);
+
+      setDrafts((previous) =>
+        previous.filter((entry) => entry.id !== draft.id)
+      );
+
+    }, "Draft discarded.", CONFLICT_MESSAGE, reloadKnowledge);
+
+  }
+
+
+  // documentVersion: the version of the published
+  // document the approver compared the draft with.
+
+  async function publishDraft(draft, documentVersion) {
+
+    const published = await runEdit(
+      async (token) => {
+
+        const document = await publishKnowledgeDraft(
+          draft.id,
+          draft.version,
+          documentVersion,
+          token,
+          businessId
+        );
+
+        setDocuments((previous) => [
+          document,
+          ...previous.filter((entry) => entry.id !== document.id),
+        ]);
+
+        setDrafts((previous) =>
+          previous.filter((entry) => entry.id !== draft.id)
+        );
+
+      },
+      "Published. Customers now get this wording.",
+      "The draft or the published document changed while you were " +
+      "reviewing it. Nothing was published. The latest versions " +
+      "are shown now: review the draft again.",
+      reloadKnowledge
+    );
+
+    // Publishing a draft written for a customer's
+    // question also marks that question answered.
+    if (published && draft.gap_id) reloadKnowledge();
+
+    return published;
+
+  }
+
+
+  function rollbackDocument(document, version) {
+
+    return runEdit(
+      async (token) => {
+
+        const restored = await rollbackKnowledgeDocument(
+          document.id,
+          version,
+          document.version,
+          token,
+          businessId
+        );
+
+        setDocuments((previous) =>
+          previous.map((entry) =>
+            entry.id === restored.id ? restored : entry
+          )
+        );
+
+      },
+      `Version ${version} is published again. Customers now get that wording.`,
+      CONFLICT_MESSAGE,
+      reloadKnowledge
+    );
+
+  }
+
+
+  // A document's earlier versions, or null if
+  // they cannot be loaded.
+
+  async function loadDocumentVersions(documentId) {
+
+    const view = viewRef.current;
+
+    try {
+
+      const token = await currentToken();
+
+      if (!token) return null;
+
+      const versions = await getKnowledgeVersions(
+        documentId,
+        token,
+        businessId
+      );
+
+      return view === viewRef.current && Array.isArray(versions)
+        ? versions
+        : null;
+
+    } catch {
+
+      return null;
+
+    }
+
+  }
+
+
+  // Ask the assistant a test question against a
+  // draft. Throws if it cannot be answered.
+
+  async function previewDraft(payload) {
+
+    const token = await currentToken();
+
+    if (!token) throw new Error("API request failed: 401");
+
+    return previewKnowledge(payload, token, businessId);
+
+  }
+
+
+  // changes: status and, to mark the gap answered,
+  // linked_document_id.
+
+  function saveGap(gap, changes) {
+
+    return runEdit(
+      async (token) => {
+
+        const updated = await updateKnowledgeGap(
+          gap.id,
+          changes,
+          token,
+          businessId
+        );
+
+        setGaps((previous) =>
+          previous.map((entry) =>
+            entry.id === updated.id ? updated : entry
+          )
+        );
+
+      },
+      "Knowledge gap updated.",
+      "This question is already open as another gap. " +
+      "The latest list is shown now.",
+      reloadKnowledge
+    );
+
+  }
+
+
+  // Write a draft answer to a customer's question.
+
+  function draftAnswerToGap(gap) {
+
+    const categories = [
+      "general", "services", "pricing", "onboarding",
+      "privacy", "support", "other",
+    ];
+
+    setDraftSeed({
+      gap_id: gap.id,
+      question: gap.question,
+      title: gap.question.slice(0, 150),
+      category: categories.includes(gap.category)
+        ? gap.category
+        : "other",
+    });
+
+    setActiveTab("knowledge");
 
   }
 
@@ -1047,9 +1701,390 @@ export default function AdminDashboard() {
         previous.filter((ticket) => !sameEmail(ticket))
       );
 
+      // A waiting request from this customer is now
+      // closed, and the deletion is in the log.
+      await refreshPrivacy(token, businessId, profile?.role);
+
     }, "Customer records deleted.");
 
     return confirmed ? deleted : null;
+
+  }
+
+
+// ==========================================
+// 7c. TEAM AND PRIVACY REQUESTS (v0.7 step 7)
+// ==========================================
+
+  // Each of these keeps what is on screen if the
+  // business changed while it was loading.
+
+  async function refreshTeam(token, targetBusiness, role) {
+
+    const view = viewRef.current;
+
+    let waiting = null;
+
+    if (role === "owner") {
+
+      try {
+
+        const data = await getInvitations(token, targetBusiness);
+
+        if (Array.isArray(data)) waiting = data;
+
+      } catch {
+
+        // Before migration 013: the team is read-only.
+
+      }
+
+    }
+
+    if (view !== viewRef.current) return;
+
+    setInvitations(waiting ?? []);
+
+    setInvitationsAvailable(waiting !== null);
+
+  }
+
+  async function refreshMembers(token, targetBusiness) {
+
+    const view = viewRef.current;
+
+    try {
+
+      const data = await getMembers(token, targetBusiness);
+
+      if (view === viewRef.current && Array.isArray(data)) {
+        setMembers(data);
+      }
+
+    } catch {
+
+      // The list on screen stays.
+
+    }
+
+  }
+
+  async function refreshPrivacy(token, targetBusiness, role) {
+
+    const view = viewRef.current;
+
+    let loaded = null;
+
+    if (EDITOR_ROLES.includes(role)) {
+
+      try {
+
+        const [requestData, auditData] = await Promise.all([
+
+          getPrivacyRequests(token, targetBusiness),
+
+          getAuditLog(token, targetBusiness),
+
+        ]);
+
+        if (Array.isArray(requestData) && Array.isArray(auditData)) {
+          loaded = { requestData, auditData };
+        }
+
+      } catch {
+
+        // Before migration 013.
+
+      }
+
+    }
+
+    if (view !== viewRef.current) return;
+
+    setPrivacyRequests(loaded?.requestData ?? []);
+
+    setAuditLog(loaded?.auditData ?? []);
+
+    setAuditMore((loaded?.auditData.length ?? 0) >= AUDIT_PAGE);
+
+    setRequestsAvailable(loaded !== null);
+
+  }
+
+  // The server's own sentence for a refusal such as
+  // "already a member" or "at least one owner".
+  const refusal = (requestError) =>
+    requestError.detail ?? "That change could not be made.";
+
+  // Returns true when the invitation was saved.
+
+  function invite(inviteEmail, role) {
+
+    let result = null;
+
+    return runEdit(async (token) => {
+
+      result = await inviteMember(
+        inviteEmail,
+        role,
+        token,
+        businessId
+      );
+
+      setInvitations((previous) => [
+        result.invitation,
+        ...previous.filter(
+          (invitation) => invitation.id !== result.invitation.id
+        ),
+      ]);
+
+    }, () => deliveryMessage(inviteEmail, result), refusal);
+
+  }
+
+  function deliveryMessage(inviteEmail, result) {
+
+    if (result.delivery === "sent") {
+      return `Invitation emailed to ${inviteEmail}.`;
+    }
+
+    if (result.delivery === "existing_account") {
+
+      return result.emailed
+        ? `${inviteEmail} already has a CoreStore account. ` +
+          "We emailed them: they join the next time they sign in."
+        : `${inviteEmail} already has a CoreStore account. ` +
+          "No email was sent: ask them to sign in, and they " +
+          "will join automatically.";
+
+    }
+
+    return (
+      "The invitation was saved, but the email could not be " +
+      "sent. Try \"Send again\" in a few minutes."
+    );
+
+  }
+
+  function sendInvitationAgain(invitation) {
+
+    let result = null;
+
+    return runEdit(async (token) => {
+
+      result = await resendInvitation(
+        invitation.id,
+        token,
+        businessId
+      );
+
+    }, () => deliveryMessage(invitation.email, result), () =>
+      "That invitation is no longer waiting. Refresh records."
+    );
+
+  }
+
+  function cancelInvitation(invitation) {
+
+    return runEdit(async (token) => {
+
+      await revokeInvitation(invitation.id, token, businessId);
+
+      setInvitations((previous) =>
+        previous.filter((other) => other.id !== invitation.id)
+      );
+
+    }, "Invitation cancelled.");
+
+  }
+
+  // Changing your own role, or leaving, changes
+  // what you may see: everything is loaded again.
+
+  async function changeMemberRole(member, role) {
+
+    if (role === member.role) return;
+
+    const own = member.user_id === profile?.user_id;
+
+    const changed = await runEdit(async (token) => {
+
+      await updateMemberRole(
+        member.user_id,
+        role,
+        token,
+        businessId
+      );
+
+      if (!own) {
+
+        setMembers((previous) =>
+          previous.map((other) =>
+            other.user_id === member.user_id
+              ? { ...other, role }
+              : other
+          )
+        );
+
+        await refreshPrivacy(token, businessId, profile?.role);
+
+      }
+
+    }, "Role changed.", refusal);
+
+    if (changed && own) loadRecords();
+
+  }
+
+  async function removeTeamMember(member) {
+
+    const own = member.user_id === profile?.user_id;
+
+    const removed = await runEdit(async (token) => {
+
+      await removeMember(member.user_id, token, businessId);
+
+      if (!own) {
+
+        await refreshMembers(token, businessId);
+
+        await refreshPrivacy(token, businessId, profile?.role);
+
+      }
+
+    }, own
+      ? "You have left the business."
+      : "Member removed. Their leads and tickets are now unassigned.",
+    refusal);
+
+    if (removed && own) loadRecords();
+
+  }
+
+  function approvePrivacyRequest(request) {
+
+    return runEdit(async (token) => {
+
+      await completePrivacyRequest(request.id, token, businessId);
+
+      const sameEmail = (record) =>
+        record.email?.toLowerCase() === request.email?.toLowerCase();
+
+      setLeads((previous) =>
+        previous.filter((lead) => !sameEmail(lead))
+      );
+
+      setTickets((previous) =>
+        previous.filter((ticket) => !sameEmail(ticket))
+      );
+
+      await refreshPrivacy(token, businessId, profile?.role);
+
+    }, "The customer's records were deleted.", () =>
+      "That request has already been handled. Refresh records."
+    );
+
+  }
+
+  function declinePrivacyRequestFor(request) {
+
+    return runEdit(async (token) => {
+
+      await declinePrivacyRequest(request.id, token, businessId);
+
+      await refreshPrivacy(token, businessId, profile?.role);
+
+    }, "Request declined. Nothing was deleted.");
+
+  }
+
+  function loadOlderActivity() {
+
+    const last = auditLog[auditLog.length - 1];
+
+    if (!last) return;
+
+    return runEdit(async (token) => {
+
+      const view = viewRef.current;
+
+      const older = await getAuditLog(
+        token,
+        businessId,
+        last.created_at
+      );
+
+      if (view !== viewRef.current || !Array.isArray(older)) return;
+
+      setAuditLog((previous) => [
+        ...previous,
+        ...older.filter(
+          (entry) => !previous.some((shown) => shown.id === entry.id)
+        ),
+      ]);
+
+      setAuditMore(older.length >= AUDIT_PAGE);
+
+    }, "");
+
+  }
+
+
+// ==========================================
+// 7d. CHOOSE A PASSWORD AFTER AN INVITATION
+// ==========================================
+
+  const passwordReady =
+    newPassword.length >= MIN_PASSWORD &&
+    newPassword === repeatPassword;
+
+  async function choosePassword(event) {
+
+    event.preventDefault();
+
+    if (!passwordReady || requestRef.current || !supabase) return;
+
+    setBusy(true);
+
+    setError("");
+
+    let saved = false;
+
+    try {
+
+      const { error: passwordError } =
+        await supabase.auth.updateUser({ password: newPassword });
+
+      saved = !passwordError;
+
+    } catch {
+
+      saved = false;
+
+    }
+
+    setBusy(false);
+
+    if (!saved) {
+
+      setError(
+        "That password was not accepted. Choose a longer " +
+        "or less common one and try again."
+      );
+
+      return;
+
+    }
+
+    setNewPassword("");
+
+    setRepeatPassword("");
+
+    setWelcome(null);
+
+    sessionReadyRef.current = true;
+
+    loadRecords();
 
   }
 
@@ -1090,169 +2125,6 @@ export default function AdminDashboard() {
   const openGaps = gaps.filter(
     (gap) => gap.status === "open"
   ).length;
-
-
-// ==========================================
-// 10A. KNOWLEDGE GAPS (IMP-017)
-// ==========================================
-
-  function renderKnowledgeGaps() {
-
-    const topQuestions = summarizeGaps(gaps);
-
-    return (
-
-      <section className="admin-records">
-
-        <h2>Knowledge gaps</h2>
-
-        <p>
-          Questions customers asked that your
-          assistant could not answer. Add the
-          missing information to your knowledge
-          base, then mark the question as added.
-        </p>
-
-        {gapsUnavailable && (
-
-          <div className="error-notice" role="alert">
-
-            <AlertCircle size={20} />
-
-            <span>
-              Knowledge gaps could not be loaded.
-              Check that database migration 003
-              has been applied.
-            </span>
-
-          </div>
-
-        )}
-
-        {!gapsUnavailable && gaps.length === 0 && (
-
-          <div className="admin-empty-state">
-
-            <MessageCircleQuestion size={30} />
-
-            <p>
-              No unanswered questions recorded yet.
-            </p>
-
-          </div>
-
-        )}
-
-        {topQuestions.length > 0 && (
-
-          <section className="admin-gap-summary">
-
-            <h3>Most asked open questions</h3>
-
-            <ol>
-
-              {topQuestions.map((group) => (
-
-                <li key={group.question}>
-
-                  <span>{group.question}</span>
-
-                  <strong
-                    aria-label={`Asked ${group.count} times`}
-                  >
-                    {group.count}×
-                  </strong>
-
-                </li>
-
-              ))}
-
-            </ol>
-
-          </section>
-
-        )}
-
-        {gaps.map((gap) => (
-
-          <article
-            key={gap.id}
-            className="admin-record"
-          >
-
-            <div className="admin-record-heading">
-
-              <div>
-
-                <h3>{gap.question}</h3>
-
-                <p>Topic: {gap.category}</p>
-
-              </div>
-
-              <span className="admin-status">
-
-                {formatStatus(
-                  gap.status,
-                  GAP_STATUSES
-                )}
-
-              </span>
-
-            </div>
-
-            <p className="admin-record-date">
-
-              Asked: {formatDate(gap.created_at)}
-
-            </p>
-
-            <label>
-
-              Gap status
-
-              <select
-
-                value={gap.status}
-
-                disabled={busy}
-
-                onChange={(event) =>
-
-                  changeStatus(
-                    gap.id,
-                    event.target.value,
-                    "gap"
-                  )
-
-                }
-
-              >
-
-                {GAP_STATUSES.map((status) => (
-
-                  <option
-                    key={status.value}
-                    value={status.value}
-                  >
-                    {status.label}
-                  </option>
-
-                ))}
-
-              </select>
-
-            </label>
-
-          </article>
-
-        ))}
-
-      </section>
-
-    );
-
-  }
 
 
 // ==========================================
@@ -1297,13 +2169,21 @@ export default function AdminDashboard() {
 
   function changeTaskStatus(taskId, status) {
 
+    const known = [
+      ...tasks,
+      ...leads.map((lead) => lead.task),
+      ...tickets.map((ticket) => ticket.task),
+      leadDetail?.task,
+    ].find((task) => task?.id === taskId);
+
     return runEdit(async (token) => {
 
       const task = await updateTaskStatus(
         taskId,
         status,
         token,
-        businessId
+        businessId,
+        known?.version
       );
 
       const withTask = (records) =>
@@ -1317,9 +2197,436 @@ export default function AdminDashboard() {
 
       setTickets(withTask);
 
+      setLeadDetail((previous) =>
+        previous?.task?.id === task.id
+          ? { ...previous, task }
+          : previous
+      );
+
+      await refreshTasks(token, businessId);
+
     }, status === "done"
       ? "Follow-up marked done."
-      : "Follow-up reopened.");
+      : "Follow-up reopened.",
+    CONFLICT_MESSAGE,
+    reloadAfterConflict);
+
+  }
+
+
+// ==========================================
+// 9d. OWNER COMMAND CENTER (v0.7 step 5)
+// ==========================================
+
+  // After a 409: show the latest records, with the
+  // reason, so the next attempt starts from them.
+
+  function reloadAfterConflict() {
+
+    loadRecords(null, undefined, CONFLICT_MESSAGE);
+
+  }
+
+
+  // Open follow-ups. Never fails the caller.
+
+  async function refreshTasks(token, targetBusiness) {
+
+    try {
+
+      const taskData = await getOpenTasks(token, targetBusiness);
+
+      if (!Array.isArray(taskData)) {
+        throw new Error("Unexpected API response.");
+      }
+
+      setTasks(taskData);
+
+      setTasksUnavailable(false);
+
+    } catch {
+
+      setTasks([]);
+
+      setTasksUnavailable(true);
+
+    }
+
+  }
+
+
+  // The numbers for the Overview. Runs beside
+  // everything else. An answer is used only if the
+  // business and the period asked for are still
+  // the ones on screen.
+
+  async function loadMetrics(targetBusiness, days, zone) {
+
+    const view = viewRef.current;
+
+    const request = ++metricsRequestRef.current;
+
+    const current = () =>
+      view === viewRef.current &&
+      request === metricsRequestRef.current;
+
+    setMetricsState("loading");
+
+    try {
+
+      const token = await currentToken();
+
+      const data = await getMetrics(
+        token,
+        targetBusiness,
+        metricsRange(days, zone)
+      );
+
+      if (!current()) return;
+
+      if (!data?.leads || !Array.isArray(data.won_value)) {
+        throw new Error("Unexpected API response.");
+      }
+
+      setMetrics(data);
+
+      setMetricsState("ready");
+
+    } catch {
+
+      if (!current()) return;
+
+      setMetrics(null);
+
+      setMetricsState("unavailable");
+
+    }
+
+  }
+
+
+  function changeMetricsDays(days) {
+
+    setMetricsDays(days);
+
+    loadMetrics(businessId, days, timezoneRef.current);
+
+  }
+
+
+  // One lead with its history, under the same rule
+  // as the numbers.
+
+  async function loadLeadDetail(leadId, targetBusiness) {
+
+    const view = viewRef.current;
+
+    const request = ++detailRequestRef.current;
+
+    const current = () =>
+      view === viewRef.current &&
+      request === detailRequestRef.current;
+
+    try {
+
+      const token = await currentToken();
+
+      const data = await getLeadDetail(leadId, token, targetBusiness);
+
+      if (!current()) return;
+
+      if (!Array.isArray(data?.activities)) {
+        throw new Error("Unexpected API response.");
+      }
+
+      setLeadDetail(data);
+
+      setLeadDetailState("ready");
+
+    } catch {
+
+      if (!current()) return;
+
+      setLeadDetail(null);
+
+      setLeadDetailState("unavailable");
+
+    }
+
+  }
+
+
+  // status: a status the user already chose in the
+  // list, to finish in the lead's own form.
+
+  function openLead(leadId, status = null) {
+
+    setActiveTab("leads");
+
+    setOpenLeadId(leadId);
+
+    setPendingStatus(status);
+
+    setLeadDetail(null);
+
+    setLeadDetailState("loading");
+
+    loadLeadDetail(leadId, businessId);
+
+  }
+
+
+  function closeLead() {
+
+    detailRequestRef.current += 1;
+
+    setOpenLeadId(null);
+
+    setLeadDetail(null);
+
+    setPendingStatus(null);
+
+  }
+
+
+  function mergeLead(updated) {
+
+    setLeads((previous) =>
+      previous.map((lead) =>
+        lead.id === updated.id ? { ...lead, ...updated } : lead
+      )
+    );
+
+    setLeadDetail((previous) =>
+      previous?.id === updated.id
+        ? { ...previous, ...updated }
+        : previous
+    );
+
+  }
+
+
+  // Change a lead's status, outcome or assignee.
+  // Sent with the version that was on screen.
+
+  function saveLead(lead, changes) {
+
+    return runEdit(async (token) => {
+
+      const updated = await updateLead(
+        lead.id,
+        changes,
+        token,
+        businessId,
+        lead.version
+      );
+
+      mergeLead(updated);
+
+      setPendingStatus(null);
+
+      await refreshTasks(token, businessId);
+
+      // The change is saved. The history is read
+      // again to show it.
+      if (openLeadId === lead.id) {
+
+        try {
+
+          const detail = await getLeadDetail(
+            lead.id,
+            token,
+            businessId
+          );
+
+          if (Array.isArray(detail?.activities)) {
+            setLeadDetail(detail);
+          }
+
+        } catch {
+
+          // The saved lead is already on screen.
+
+        }
+
+      }
+
+    },
+    "Lead updated.",
+    CONFLICT_MESSAGE,
+    reloadAfterConflict);
+
+  }
+
+
+  // The status menu in the list. A status that
+  // needs more (a value, a reason) opens the lead.
+
+  function chooseLeadStatus(lead, status) {
+
+    if (
+      status === "won" ||
+      status === "lost" ||
+      isClosed(lead.status)
+    ) {
+
+      openLead(lead.id, status);
+
+      return;
+
+    }
+
+    saveLead(lead, { status });
+
+  }
+
+
+  async function addLeadNote(type, note) {
+
+    const leadId = openLeadId;
+
+    return runEdit(async (token) => {
+
+      const activity = await addLeadActivity(
+        leadId,
+        type,
+        note,
+        token,
+        businessId
+      );
+
+      setLeadDetail((previous) =>
+        previous?.id === leadId
+          ? {
+              ...previous,
+              activities: [...previous.activities, activity],
+            }
+          : previous
+      );
+
+    }, type === "note"
+      ? "Note added."
+      : "Contact attempt recorded.");
+
+  }
+
+
+  function saveTicket(ticket, changes) {
+
+    return runEdit(async (token) => {
+
+      const updated = await updateTicket(
+        ticket.id,
+        changes,
+        token,
+        businessId,
+        ticket.version
+      );
+
+      setTickets((previous) =>
+        previous.map((existing) =>
+          existing.id === updated.id
+            ? { ...existing, ...updated }
+            : existing
+        )
+      );
+
+      await refreshTasks(token, businessId);
+
+    },
+    "Support ticket updated.",
+    CONFLICT_MESSAGE,
+    reloadAfterConflict);
+
+  }
+
+
+  // Lists are loaded a page at a time.
+
+  function changeLeadFilter(status) {
+
+    setLeadFilter(status);
+
+    return runEdit(async (token) => {
+
+      const page = await firstPage(
+        getLeadsPage, getLeads, token, businessId, status
+      );
+
+      setLeads(page.rows);
+
+      setLeadCursor(page.nextCursor);
+
+    }, "Leads loaded.");
+
+  }
+
+
+  function changeTicketFilter(status) {
+
+    setTicketFilter(status);
+
+    return runEdit(async (token) => {
+
+      const page = await firstPage(
+        getTicketsPage, getTickets, token, businessId, status
+      );
+
+      setTickets(page.rows);
+
+      setTicketCursor(page.nextCursor);
+
+    }, "Support tickets loaded.");
+
+  }
+
+
+  function loadMore(kind) {
+
+    const [getPaged, cursor, status, setRecords, setCursor] =
+      kind === "lead"
+        ? [getLeadsPage, leadCursor, leadFilter, setLeads, setLeadCursor]
+        : [
+            getTicketsPage, ticketCursor, ticketFilter,
+            setTickets, setTicketCursor,
+          ];
+
+    return runEdit(async (token) => {
+
+      const page = await getPaged(token, businessId, {
+        cursor,
+        status: status || undefined,
+      });
+
+      // A record that arrived since the last page is
+      // not shown twice.
+      setRecords((previous) => [
+        ...previous,
+        ...page.rows.filter(
+          (row) => !previous.some((shown) => shown.id === row.id)
+        ),
+      ]);
+
+      setCursor(page.nextCursor);
+
+    }, kind === "lead"
+      ? "More leads loaded."
+      : "More support tickets loaded.");
+
+  }
+
+
+  function openFromActionCenter(kind, recordId) {
+
+    if (kind === "lead") {
+
+      openLead(recordId);
+
+    } else {
+
+      setActiveTab("tickets");
+
+    }
 
   }
 
@@ -1413,6 +2720,32 @@ export default function AdminDashboard() {
 
   function renderLeads() {
 
+    if (openLeadId) {
+
+      return (
+
+        <LeadDetail
+          // key: a status chosen in the list starts
+          // the form at that status
+          key={`${openLeadId}-${pendingStatus ?? ""}`}
+          lead={leadDetail}
+          state={leadDetailState}
+          members={members}
+          currency={installSettings?.currency ?? "USD"}
+          canReopen={canEdit}
+          initialStatus={pendingStatus}
+          busy={busy}
+          onBack={closeLead}
+          onSave={(changes) => saveLead(leadDetail, changes)}
+          onAddActivity={addLeadNote}
+          onOverride={changeLeadPriority}
+          onTaskChange={changeTaskStatus}
+        />
+
+      );
+
+    }
+
     return (
 
       <section className="admin-records">
@@ -1423,13 +2756,50 @@ export default function AdminDashboard() {
           Review and manage customer opportunities.
         </p>
 
+        <div className="list-controls">
+
+          <label>
+
+            Show
+
+            <select
+              value={leadFilter}
+              disabled={busy}
+              onChange={(event) =>
+                changeLeadFilter(event.target.value)
+              }
+            >
+
+              <option value="">All statuses</option>
+
+              {LEAD_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+
+            </select>
+
+          </label>
+
+          <span role="status">
+            {leads.length} shown, newest first
+            {leadCursor ? " · more available" : ""}
+          </span>
+
+        </div>
+
         {leads.length === 0 && (
 
           <div className="admin-empty-state">
 
             <Users size={30} />
 
-            <p>No customer leads recorded yet.</p>
+            <p>
+              {leadFilter
+                ? "No leads with this status."
+                : "No customer leads recorded yet."}
+            </p>
 
           </div>
 
@@ -1454,10 +2824,7 @@ export default function AdminDashboard() {
 
               <span className="admin-status">
 
-                {formatStatus(
-                  lead.status,
-                  LEAD_STATUSES
-                )}
+                {leadStatusLabel(lead.status)}
 
               </span>
 
@@ -1472,6 +2839,8 @@ export default function AdminDashboard() {
             <p className="admin-record-date">
 
               Received: {formatDate(lead.created_at)}
+              {" · "}
+              {memberName(members, lead.assignee_id)}
 
             </p>
 
@@ -1493,22 +2862,12 @@ export default function AdminDashboard() {
 
               <select
 
-                value={lead.status}
+                value={leadStatusValue(lead.status)}
 
                 disabled={busy}
 
                 onChange={(event) =>
-
-                  changeStatus(
-
-                    lead.id,
-
-                    event.target.value,
-
-                    "lead"
-
-                  )
-
+                  chooseLeadStatus(lead, event.target.value)
                 }
 
               >
@@ -1533,9 +2892,35 @@ export default function AdminDashboard() {
 
             </label>
 
+            <button
+              type="button"
+              className="contact-secondary lead-open"
+              disabled={busy}
+              onClick={() => openLead(lead.id)}
+            >
+              Open lead: outcome, owner, notes and history
+            </button>
+
           </article>
 
         ))}
+
+        {leadCursor && (
+
+          <div className="list-more">
+
+            <button
+              type="button"
+              className="contact-secondary"
+              disabled={busy}
+              onClick={() => loadMore("lead")}
+            >
+              Load more leads
+            </button>
+
+          </div>
+
+        )}
 
       </section>
 
@@ -1560,13 +2945,50 @@ export default function AdminDashboard() {
           Manage inquiries requiring human assistance.
         </p>
 
+        <div className="list-controls">
+
+          <label>
+
+            Show
+
+            <select
+              value={ticketFilter}
+              disabled={busy}
+              onChange={(event) =>
+                changeTicketFilter(event.target.value)
+              }
+            >
+
+              <option value="">All statuses</option>
+
+              {TICKET_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+
+            </select>
+
+          </label>
+
+          <span role="status">
+            {tickets.length} shown, newest first
+            {ticketCursor ? " · more available" : ""}
+          </span>
+
+        </div>
+
         {tickets.length === 0 && (
 
           <div className="admin-empty-state">
 
             <Ticket size={30} />
 
-            <p>No support tickets recorded yet.</p>
+            <p>
+              {ticketFilter
+                ? "No support tickets with this status."
+                : "No support tickets recorded yet."}
+            </p>
 
           </div>
 
@@ -1677,17 +3099,7 @@ export default function AdminDashboard() {
                 disabled={busy}
 
                 onChange={(event) =>
-
-                  changeStatus(
-
-                    ticket.id,
-
-                    event.target.value,
-
-                    "ticket"
-
-                  )
-
+                  saveTicket(ticket, { status: event.target.value })
                 }
 
               >
@@ -1712,9 +3124,61 @@ export default function AdminDashboard() {
 
             </label>
 
+            <label>
+
+              Assigned to
+
+              <select
+                value={ticket.assignee_id ?? ""}
+                disabled={busy || members.length === 0}
+                onChange={(event) =>
+                  saveTicket(ticket, {
+                    assignee_id: event.target.value || null,
+                  })
+                }
+              >
+
+                <option value="">Unassigned</option>
+
+                {ticket.assignee_id &&
+                  !members.some(
+                    (member) => member.user_id === ticket.assignee_id
+                  ) && (
+                    <option value={ticket.assignee_id}>
+                      {memberName(members, ticket.assignee_id)}
+                    </option>
+                  )}
+
+                {members.map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {member.email}
+                  </option>
+                ))}
+
+              </select>
+
+            </label>
+
           </article>
 
         ))}
+
+        {ticketCursor && (
+
+          <div className="list-more">
+
+            <button
+              type="button"
+              className="contact-secondary"
+              disabled={busy}
+              onClick={() => loadMore("ticket")}
+            >
+              Load more support tickets
+            </button>
+
+          </div>
+
+        )}
 
       </section>
 
@@ -1795,18 +3259,29 @@ export default function AdminDashboard() {
         </div>
 
 
+        {/* Results for a period, counted by the
+            database (v0.7 step 5) */}
+
+        <MetricsPanel
+          metrics={metrics}
+          state={metricsState}
+          days={metricsDays}
+          onChangeDays={changeMetricsDays}
+        />
+
+
         {/* Lead pipeline */}
 
         <section className="admin-pipeline">
 
-          <h3>Lead pipeline</h3>
+          <h3>Lead pipeline (loaded leads)</h3>
 
           {LEAD_STATUSES.map((status) => {
 
             const count = leads.filter(
 
               (lead) =>
-                lead.status === status.value
+                leadStatusValue(lead.status) === status.value
 
             ).length;
 
@@ -1880,10 +3355,7 @@ export default function AdminDashboard() {
 
               <span className="admin-status">
 
-                {formatStatus(
-                  lead.status,
-                  LEAD_STATUSES
-                )}
+                {leadStatusLabel(lead.status)}
 
               </span>
 
@@ -1980,7 +3452,85 @@ export default function AdminDashboard() {
 
       {/* Administrator authentication */}
 
-      {!authorized ? (
+      {!authorized && welcome ? (
+
+        <section className="admin-login">
+
+          <form
+            className="admin-login-form"
+            onSubmit={choosePassword}
+          >
+
+            <KeyRound size={36} />
+
+            <h2>Choose a password</h2>
+
+            {welcome === "checking" ? (
+
+              <p role="status">Checking your link...</p>
+
+            ) : (
+
+              <>
+
+                <p>
+                  Welcome. Choose a password for your
+                  CoreStore account. You will use it with
+                  your email address to sign in from now on.
+                </p>
+
+                <label>
+                  New password
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(event) =>
+                      setNewPassword(event.target.value)
+                    }
+                    minLength={MIN_PASSWORD}
+                    autoComplete="new-password"
+                    disabled={busy}
+                    required
+                  />
+                  <small>At least {MIN_PASSWORD} characters.</small>
+                </label>
+
+                <label>
+                  Type it again
+                  <input
+                    type="password"
+                    value={repeatPassword}
+                    onChange={(event) =>
+                      setRepeatPassword(event.target.value)
+                    }
+                    autoComplete="new-password"
+                    disabled={busy}
+                    required
+                  />
+                  {repeatPassword && newPassword !== repeatPassword && (
+                    <small role="alert">
+                      The two passwords do not match.
+                    </small>
+                  )}
+                </label>
+
+                <button
+                  type="submit"
+                  className="contact-action"
+                  disabled={busy || !passwordReady}
+                >
+                  {busy ? "Saving..." : "Save password and continue"}
+                </button>
+
+              </>
+
+            )}
+
+          </form>
+
+        </section>
+
+      ) : !authorized ? (
 
         <section className="admin-login">
 
@@ -2299,9 +3849,13 @@ export default function AdminDashboard() {
 
                   disabled={busy}
 
-                  onClick={() =>
-                    setActiveTab(value)
-                  }
+                  onClick={() => {
+
+                    if (openLeadId) closeLead();
+
+                    setActiveTab(value);
+
+                  }}
 
                 >
 
@@ -2357,6 +3911,20 @@ export default function AdminDashboard() {
             {activeTab === "overview" &&
               renderOverview()}
 
+            {activeTab === "actions" && (
+
+              <ActionCenter
+                tasks={tasks}
+                unavailable={tasksUnavailable}
+                members={members}
+                userId={profile?.user_id ?? null}
+                busy={busy}
+                onDone={(task) => changeTaskStatus(task.id, "done")}
+                onOpen={openFromActionCenter}
+              />
+
+            )}
+
             {activeTab === "leads" &&
               renderLeads()}
 
@@ -2378,18 +3946,45 @@ export default function AdminDashboard() {
 
             )}
 
-            {activeTab === "gaps" &&
-              renderKnowledgeGaps()}
+            {activeTab === "gaps" && (
+
+              <KnowledgeGaps
+                key={businessId}
+                gaps={gaps}
+                unavailable={gapsUnavailable}
+                documents={documents}
+                drafts={drafts}
+                canDraft={draftsAvailable}
+                busy={busy}
+                onSave={saveGap}
+                onDraftAnswer={draftAnswerToGap}
+                onOpenKnowledge={() => setActiveTab("knowledge")}
+              />
+
+            )}
 
             {activeTab === "knowledge" && (
 
               <KnowledgeManager
+                key={businessId}
                 documents={documents}
+                drafts={drafts}
+                draftsAvailable={draftsAvailable}
                 unavailable={knowledgeUnavailable}
                 canEdit={canEdit}
                 busy={busy}
+                members={members}
+                userId={profile?.user_id ?? null}
+                draftSeed={draftSeed}
+                onDraftSeedUsed={() => setDraftSeed(null)}
                 onCreate={addDocument}
                 onUpdate={changeDocument}
+                onSaveDraft={saveDraft}
+                onDiscardDraft={discardDraft}
+                onPublishDraft={publishDraft}
+                onLoadVersions={loadDocumentVersions}
+                onRollback={rollbackDocument}
+                onPreview={previewDraft}
               />
 
             )}
@@ -2401,8 +3996,35 @@ export default function AdminDashboard() {
                 unavailable={retentionDays === null}
                 canEdit={canEdit}
                 busy={busy}
+                members={members}
+                requests={privacyRequests}
+                auditLog={auditLog}
+                requestsAvailable={requestsAvailable}
+                auditMore={auditMore}
                 onSaveRetention={saveRetention}
                 onErase={eraseCustomerRecords}
+                onApproveRequest={approvePrivacyRequest}
+                onDeclineRequest={declinePrivacyRequestFor}
+                onLoadOlderActivity={loadOlderActivity}
+              />
+
+            )}
+
+            {activeTab === "team" && (
+
+              <TeamSettings
+                key={businessId}
+                members={members}
+                invitations={invitations}
+                invitationsAvailable={invitationsAvailable}
+                isOwner={profile?.role === "owner"}
+                userId={profile?.user_id ?? null}
+                busy={busy}
+                onInvite={invite}
+                onResend={sendInvitationAgain}
+                onRevoke={cancelInvitation}
+                onChangeRole={changeMemberRole}
+                onRemove={removeTeamMember}
               />
 
             )}

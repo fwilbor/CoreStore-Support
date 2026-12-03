@@ -2339,3 +2339,553 @@
   background: var(--page);
   color-scheme: light;
 }
+
+
+/* ==========================================
+   OWNER COMMAND CENTER (v0.7 step 5)
+   ========================================== */
+
+.action-center-bar,
+.list-controls,
+.metrics-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.action-center-bar label,
+.list-controls label,
+.metrics-heading label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.action-center-bar select,
+.list-controls select,
+.metrics-heading select {
+  padding: 8px 10px;
+  background: var(--page);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.action-task-overdue {
+  border-color: #d9534f;
+}
+
+.action-task .follow-up {
+  margin: 10px 0 0;
+}
+
+.list-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.lead-open {
+  margin-top: 12px;
+}
+
+.lead-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.lead-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-timeline li {
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+
+.lead-timeline li strong {
+  display: block;
+}
+
+.lead-timeline li p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lead-timeline li span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.metrics-panel h3 {
+  margin: 0;
+}
+
+.metrics-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.metrics-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.metrics-group {
+  min-width: 0;
+  padding: 16px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.metrics-group h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.metrics-headline {
+  margin: 6px 0 10px;
+  font-size: 1.35rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.metrics-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.metrics-group ul strong {
+  color: var(--text);
+}
+
+
+/* ==========================================
+   KNOWLEDGE WORKFLOW (v0.7 step 6)
+   Drafts, review, test questions, history,
+   and gaps linked to their answer.
+   ========================================== */
+
+.knowledge-drafts {
+  margin: 22px 0;
+  padding: 16px 18px;
+
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.knowledge-drafts > h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.knowledge-drafts > .admin-form-note {
+  margin: 0 0 14px;
+}
+
+.knowledge-drafts .admin-record:last-child {
+  margin-bottom: 0;
+}
+
+.knowledge-drafts h4 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-review {
+  margin-top: 14px;
+}
+
+.knowledge-review-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+
+  border: 1px solid #d9a40066;
+  border-left-width: 4px;
+  border-radius: 8px;
+
+  font-size: 13px;
+}
+
+.knowledge-compare {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 16px;
+}
+
+.knowledge-compare dt {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.knowledge-compare dd {
+  margin: 0 0 6px;
+  padding: 10px 12px;
+
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-compare dd span {
+  display: block;
+  margin-bottom: 4px;
+
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.knowledge-compare-before {
+  opacity: 0.8;
+}
+
+.knowledge-compare-after {
+  border-left-color: var(--accent);
+}
+
+.knowledge-test {
+  margin: 16px 0;
+  padding: 14px 16px;
+
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.knowledge-test label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.knowledge-test-result {
+  margin-top: 12px;
+  padding: 12px 14px;
+
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.knowledge-test-answer {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-record .knowledge-test-problem,
+.knowledge-test-problem {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #e0736f;
+}
+
+.knowledge-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knowledge-history li {
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+
+.knowledge-history li strong,
+.knowledge-history li > span {
+  display: block;
+}
+
+.knowledge-history-title {
+  margin: 6px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gap-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.gap-link label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.gap-link select {
+  width: 100%;
+  min-width: 0;
+}
+
+.gap-answer {
+  margin: 10px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.admin-status[data-status="dismissed"] {
+  opacity: 0.65;
+}
+
+
+/* ==========================================
+   TEAM, DELETION REQUESTS AND ACTIVITY LOG
+   (v0.7 step 7)
+   ========================================== */
+
+.team-you {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.team-subheading {
+  margin: 22px 0 4px;
+  font-size: 15px;
+}
+
+.team-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.team-member-actions label {
+  flex: 0 1 220px;
+  min-width: 0;
+  margin: 0;
+}
+
+.team-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.team-confirm span {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-member h3,
+.admin-record-heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.audit-log {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.audit-log li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.audit-log li + li {
+  border-top: 1px solid var(--border);
+}
+
+.audit-log small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+
+/* Customers: ask for deletion */
+
+.app-footer-privacy {
+  display: flex;
+  justify-content: center;
+  padding: 0 18px 22px;
+}
+
+.deletion-request-link {
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.deletion-request-link:hover:not(:disabled),
+.deletion-request-link:focus-visible {
+  color: var(--text);
+}
+
+.deletion-request {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 420px);
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.deletion-request label {
+  display: grid;
+  gap: 8px;
+}
+
+.deletion-request input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.deletion-request p {
+  margin: 0;
+}
+
+.deletion-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+
+
+/* Privacy notice (v0.7 step 8) */
+
+.app-footer-privacy {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 14px;
+}
+
+.privacy-notice {
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 28px 20px 40px;
+  color: var(--text);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.privacy-notice header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.privacy-notice h1 {
+  margin: 2px 0;
+  font-size: 24px;
+}
+
+.privacy-notice header p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.privacy-notice section {
+  margin-bottom: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.privacy-notice h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.privacy-notice p,
+.privacy-notice ul {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.privacy-notice ul {
+  padding-left: 20px;
+}
+
+.privacy-notice li {
+  margin-bottom: 6px;
+}
+
+.privacy-notice footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}

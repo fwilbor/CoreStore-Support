@@ -21,6 +21,9 @@ import ChatInput
 
 import ContactForm from "./components/ContactForm";
 
+import DeletionRequestForm
+  from "./components/DeletionRequestForm";
+
 
 import {
   getHealth,
@@ -689,6 +692,18 @@ function resetChat() {
         </div>
 
       </footer>
+
+      <div className="app-footer-privacy">
+        <a
+          className="deletion-request-link"
+          href={`/privacy${window.location.search}`}
+        >
+          Privacy
+        </a>
+        <DeletionRequestForm
+          businessName={business?.business_name}
+        />
+      </div>
 
     </div>
   );

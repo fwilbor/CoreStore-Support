@@ -93,6 +93,51 @@ All notable development milestones for CoreStore Support are documented in this 
   - Fixed: a browser would have blocked the lead and ticket forms from step 2, because the `Idempotency-Key` header was missing from the list the API allows browsers to send.
   - Requires migration `010_website_widget.sql`.
 
+- v0.7 step 5: owner command center.
+  - New Action Center tab: every open follow-up in one list, overdue first, with its lead or ticket and assignee.
+  - Lead outcomes: Won (with an optional value) and Lost (with a reason) were added. "Closed" was kept and renamed "Closed (outcome not recorded)". Reopening a closed lead needs an owner or administrator and a reason.
+  - Each lead has its own page with an assignee, notes, contact attempts and a history of every change. Tickets can be assigned too.
+  - Two people can no longer overwrite each other's change: an edit based on an out-of-date record is refused, and the dashboard shows the latest version.
+  - The Overview shows results for the last 7, 30 or 90 days in the business's timezone, each with what it is a share of. Values nobody entered are shown as missing.
+  - Leads and tickets load 50 at a time with a status filter.
+  - Switching business clears the previous business's records at once and discards late answers meant for it.
+  - A currency setting was added beside the timezone.
+  - New endpoints: `GET /api/admin/leads/{id}`, `POST /api/admin/leads/{id}/activities`, `GET /api/admin/members`, `GET /api/admin/metrics`. The lead and ticket lists accept `limit`, `cursor` and `status`. Lead, ticket and task edits accept `If-Match`.
+  - Requires migration `011_command_center.sql`. Until it is run the dashboard keeps working with the earlier lists and statuses.
+
+- v0.7 step 6: knowledge workflow.
+  - Any member can write a draft of a new document or of a change. Customers keep getting the published wording until an owner or administrator publishes the draft.
+  - A draft is reviewed beside the published wording, and a test question shows how the assistant would answer with it.
+  - Each document has a history. An owner or administrator can restore an earlier published version.
+  - Editing a document directly was kept for owners and administrators, with "Save as draft" added.
+  - Knowledge gaps are grouped: the same question asked again raises a count. A gap is marked answered by naming the published document that answers it, or by publishing a draft written for it.
+  - Changed: marking a gap answered now needs a document. Gaps are kept by the retention clean-up while customers are still asking them.
+  - New endpoints: `GET/POST /api/admin/knowledge/drafts`, `PATCH/DELETE /api/admin/knowledge/drafts/{id}`, `POST /api/admin/knowledge/drafts/{id}/publish`, `GET /api/admin/knowledge/{id}/versions`, `POST /api/admin/knowledge/{id}/rollback`, `POST /api/admin/knowledge/preview`.
+  - Requires migration `012_knowledge_workflow.sql`, which also folds existing duplicate open gaps into one. Until it is run the knowledge base and gaps work as before, without drafts.
+
+- v0.7 step 7: team and privacy requests.
+  - New **Team** tab. Owners invite people by email with a role, re-send or cancel an invitation, change a member's role and remove a member. Everyone else can see the team.
+  - An invited person opens the emailed link, chooses a password and joins. A person who already has an account joins the next time they sign in.
+  - A business always keeps one owner: the database refuses to remove or demote the last.
+  - Customers can ask for their information to be deleted from the customer page and the widget. Requests wait in the Privacy tab for an owner or administrator to approve or decline.
+  - Deleting a customer's records now also deletes their conversations and cancels alerts about them that haven't been sent.
+  - An activity log of sensitive actions, written by the database, shown in the Privacy tab to owners and administrators.
+  - Changed: `erase_customer_records()` refuses callers who aren't an owner or administrator, where it used to answer with zeros.
+  - New endpoints: `GET /api/admin/invitations`, `POST /api/admin/members/invite`, `POST /api/admin/invitations/{id}/resend`, `DELETE /api/admin/invitations/{id}`, `PATCH/DELETE /api/admin/members/{user_id}`, `GET /api/admin/privacy-requests`, `POST /api/admin/privacy-requests/{id}/complete`, `POST /api/admin/privacy-requests/{id}/decline`, `GET /api/admin/audit-log`, `POST /api/v1/public/{locator}/privacy-requests`.
+  - Requires migration `013_team_and_privacy.sql`. Until it is run the dashboard keeps working: the team is read-only and the Privacy tab has no requests or log.
+
+- v0.7 step 8: release gates.
+  - Changed: with `CORESTORE_ENV=production` the backend and the alert worker now refuse to start while the development token is set, where they used to start and ignore it. They also refuse while an allowed website or the dashboard address isn't `https`, a secret is missing, or limits aren't shared. `python config_check.py` reports the same. Local development is unchanged.
+  - In production, requests received over plain http are refused and `Strict-Transport-Security` is sent.
+  - Rate limits can be counted in the database (`CORESTORE_RATE_LIMIT_STORE=database`), so several backend processes share them.
+  - A daily AI allowance per business, and optionally for the whole deployment. When it is used up the AI model isn't called and customers are offered a person. Shown in the activity log at 80% and when reached.
+  - At most 10 AI requests at once per process.
+  - New: `GET /ready`, one log line per request, `nosniff` and `no-referrer` headers.
+  - New: `npm run check:bundle` (no secret in the browser files), `python restore_drill.py` (backup restore drill), a CI workflow, `backend/Dockerfile`.
+  - New: a privacy notice page at `/privacy`, linked from the customer page and the widget.
+  - New documents: `docs/deployment.md`, `docs/runbooks.md`, `docs/legal/` (drafts), `docs/acceptance-v0.7.md`.
+  - Requires migration `014_release_gates.sql` for shared limits and the shared allowance. Until it is run, limits and the allowance are counted per process, as before.
+
 ### Proposed
 
 - Commercial differentiation and customer experience enhancements.

@@ -585,7 +585,12 @@ def test_owner_can_erase_a_customer(client, sign_in, caplog):
 
     assert response.status_code == 200
 
-    assert response.json() == {"leads": 2, "support_tickets": 1}
+    assert response.json() == {
+        "leads": 2,
+        "support_tickets": 1,
+        "conversations": 0,
+        "alerts_cancelled": 0,
+    }
 
     db, email, business_id = mock_erase.call_args.args
 

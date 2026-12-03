@@ -861,9 +861,12 @@ def test_update_lead(
 
         mock_update.assert_called_once()
 
-        db, actual_id, payload, business_id = (
+        db, actual_id, payload, business_id, version, role = (
             mock_update.call_args.args
         )
+
+        # No If-Match header: no version is required.
+        assert version is None
 
         assert db is USER_DB
 
@@ -925,9 +928,11 @@ def test_update_ticket(
 
         mock_update.assert_called_once()
 
-        db, actual_id, payload, business_id = (
+        db, actual_id, payload, business_id, version = (
             mock_update.call_args.args
         )
+
+        assert version is None
 
         assert db is USER_DB
 

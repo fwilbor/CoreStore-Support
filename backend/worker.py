@@ -22,6 +22,7 @@ import os
 import sys
 import time
 
+import config_check
 import notification_service
 
 
@@ -112,6 +113,17 @@ def main(arguments: list[str]) -> int:
         level=logging.INFO,
         format="%(asctime)s %(name)s %(message)s"
     )
+
+    # The same production rules as the web process.
+    try:
+
+        config_check.enforce()
+
+    except RuntimeError as error:
+
+        print(error)
+
+        return 1
 
     missing = notification_service.missing_settings()
 

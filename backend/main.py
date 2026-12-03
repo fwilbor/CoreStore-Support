@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, Depends, FastAPI
 
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from assistant import ask_assistant
 
@@ -22,12 +23,13 @@ from business_routes import (
 )
 
 import api_errors
+import config_check
 import notification_service
 import retention
 import tenant_service
 import worker
 
-from auth import development_token_blocked
+from database import get_database
 from origins import DEFAULT_ORIGINS, allowed_origins
 from public_routes import router as public_router
 from webhook_routes import router as webhook_router
@@ -36,6 +38,26 @@ from tenant_service import Tenant, get_tenant
 
 
 logger = logging.getLogger("corestore")
+
+
+def show_logs() -> None:
+    """
+    Print CoreStore's own log lines (requests,
+    limits, AI allowance, warnings) beside the web
+    server's. Without this only warnings appear.
+    """
+
+    if not logger.handlers:
+
+        handler = logging.StreamHandler()
+
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)s %(name)s %(message)s"
+        ))
+
+        logger.addHandler(handler)
+
+    logger.setLevel(logging.INFO)
 
 
 # ==========================================
@@ -67,12 +89,19 @@ async def lifespan(app: FastAPI):
             "base do not match."
         )
 
-    if development_token_blocked():
+    show_logs()
 
-        logger.warning(
-            "CORESTORE_ADMIN_TOKEN is set but ignored "
-            "because CORESTORE_ENV is production."
-        )
+    # In production, unsafe settings stop the backend
+    # from starting: the development token, websites
+    # that are not https, missing secrets (AT-27).
+    # See config_check.py. Local development is not
+    # affected.
+    config_check.enforce()
+
+    if config_check.production_mode():
+
+        for note in config_check.advice():
+            logger.warning("Configuration: %s", note)
 
     # IMP-014: delete expired customer records daily.
     retention_task = (
@@ -163,7 +192,7 @@ app.add_middleware(
 
     allow_credentials=False,
 
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
 
     allow_headers=[
         "Content-Type",
@@ -176,10 +205,15 @@ app.add_middleware(
         "Idempotency-Key",
         # The website a widget is embedded in
         # (origins.py)
-        "X-CoreStore-Embed-Origin"
+        "X-CoreStore-Embed-Origin",
+        # The version an edit was based on
+        # (business_routes.py)
+        "If-Match"
     ],
 
-    expose_headers=["Idempotency-Replayed", "Retry-After"]
+    expose_headers=[
+        "Idempotency-Replayed", "Retry-After", "X-Next-Cursor"
+    ]
 )
 
 
@@ -234,6 +268,38 @@ def health():
     )
 
 
+# Can the backend do its work right now? For the
+# host's readiness check and for monitoring. Says
+# only yes or no.
+
+@app.get("/ready")
+def ready():
+
+    try:
+
+        (
+            get_database()
+            .table("businesses")
+            .select("id")
+            .limit(1)
+            .execute()
+        )
+
+    except Exception as error:
+
+        logger.warning(
+            "Readiness check failed: %s",
+            type(error).__name__
+        )
+
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unavailable"}
+        )
+
+    return {"status": "ready"}
+
+
 # ==========================================
 # 6. PUBLIC BUSINESS PROFILE
 # ==========================================
@@ -277,7 +343,8 @@ def chat(
         question=payload.question,
         business=tenant.business,
         knowledge_base=tenant.knowledge_base,
-        history=payload.history
+        history=payload.history,
+        business_id=tenant.business_id
     )
 
     # IMP-017: record unanswered questions after

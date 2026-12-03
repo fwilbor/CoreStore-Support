@@ -772,7 +772,7 @@ def test_any_member_can_change_a_task_status(client):
 
     assert response.json()["completed_at"] is not None
 
-    assert update.call_args.args[2:] == ("done", BUSINESS_ID)
+    assert update.call_args.args[2:] == ("done", BUSINESS_ID, None)
 
 
 def test_task_status_is_validated_and_missing_tasks_are_404(client):

@@ -29,6 +29,8 @@ import {
 import ChatInput from "../components/ChatInput";
 import ChatMessage from "../components/ChatMessage";
 import ContactForm from "../components/ContactForm";
+import DeletionRequestForm
+  from "../components/DeletionRequestForm";
 
 import {
   getWidgetConfig,
@@ -575,7 +577,20 @@ export default function WidgetApp() {
         </div>
 
         <footer className="widget-footer">
-          Powered by CoreStore AI
+          <DeletionRequestForm
+            businessName={config?.business_name}
+          />
+          <span>
+            <a
+              className="deletion-request-link"
+              href={`/privacy${window.location.search}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Privacy
+            </a>
+            {" · "}Powered by CoreStore AI
+          </span>
         </footer>
 
       </section>

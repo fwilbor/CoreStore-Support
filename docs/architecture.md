@@ -48,6 +48,8 @@ Responsible for:
 - Derived business metrics.
 - Lead pipeline visualization.
 - Session state management.
+- Team management: invitations, roles and removal by owners, and a choose-a-password step for people arriving from an invitation email (v0.7 step 7).
+- Customers' deletion requests and the activity log, for owners and administrators (v0.7 step 7).
 
 The frontend communicates with FastAPI through a centralized API service module.
 
@@ -165,6 +167,13 @@ erDiagram
 | GET | /api/admin/knowledge | Signed-in administrator |
 | POST | /api/admin/knowledge | Owner or administrator role |
 | PATCH | /api/admin/knowledge/{document_id} | Owner or administrator role |
+| GET, POST | /api/admin/knowledge/drafts | Signed-in administrator |
+| PATCH | /api/admin/knowledge/drafts/{draft_id} | Signed-in administrator |
+| DELETE | /api/admin/knowledge/drafts/{draft_id} | Author, owner or administrator |
+| POST | /api/admin/knowledge/drafts/{draft_id}/publish | Owner or administrator role |
+| GET | /api/admin/knowledge/{document_id}/versions | Signed-in administrator |
+| POST | /api/admin/knowledge/{document_id}/rollback | Owner or administrator role |
+| POST | /api/admin/knowledge/preview | Signed-in administrator |
 | GET | /api/admin/business | Signed-in administrator |
 | PATCH | /api/admin/business | Owner or administrator role |
 | GET | /api/admin/privacy | Signed-in administrator |
@@ -208,7 +217,11 @@ The current development implementation includes:
 - Allowed browser origins are set with `CORESTORE_ALLOWED_ORIGINS`.
 - Optional development token (`CORESTORE_ADMIN_TOKEN`), checked first with a constant-time comparison and never sent to Supabase Auth. It acts as the owner of `CORESTORE_BUSINESS_ID` through the secret key, so row-level security does not apply. It is disabled when unset and must stay unset in public deployments.
 
-Since migration 005, business profiles and knowledge documents are stored per business in the database. Owners and administrators can edit them; agents can read. The rule is enforced by the API and by row-level security (`has_business_role`). Knowledge changes are versioned by a database trigger.
+Since migration 005, business profiles and knowledge documents are stored per business in the database. Owners and administrators can edit them; agents can read. The rule is enforced by the API and by row-level security (`has_business_role`). Knowledge changes are versioned by a database trigger. Since migration 012, any member can write a draft, which is stored apart from the document; only owners and administrators can publish it or roll a document back, and customers are answered from published documents only.
+
+Since migration 013, owners manage memberships through the API. The database enforces who may invite, change roles and remove members, keeps at least one owner per business, turns an invitation into a membership only for a signed-in account with the invited, confirmed email address, and writes an activity log of sensitive actions from triggers. A customer's deletion request is recorded by the public API and carried out only when an owner or administrator approves it.
+
+Since v0.7 step 8, production settings are checked at start-up (`config_check.py`), rate limits and a daily AI allowance can be shared between processes through the database (migration 014, `rate_limit.py`, `spend.py`), and a backup can be proven restorable with `restore_drill.py`. Deployment and operations are described in `deployment.md` and `runbooks.md`.
 
 The customer-facing API serves any business named in the `X-CoreStore-Business` header. An embeddable widget and per-business allowed websites (IMP-005) are not built yet.
 
@@ -218,7 +231,7 @@ The customer-facing API serves any business named in the `X-CoreStore-Business` 
 - 19 automated business API tests.
 - 20 manual MVE acceptance scenarios.
 - Mocked external dependencies for business API testing.
-- Database security tests: every migration is applied to a temporary local Postgres, followed by about 250 checks of tenant isolation, role permissions, versioning, deletion, retention, conversations, intake, and the alert queue and follow-up tasks (`test_database_security.py`).
+- Database security tests: every migration is applied to a temporary local Postgres, followed by about 460 checks of tenant isolation, role permissions, versioning, deletion, retention, conversations, intake, the alert queue and follow-up tasks, and the command center's versions, outcomes, history and metrics (`test_database_security.py`).
 - Manual Supabase integration verification.
 - Browser-based customer and administrator workflow verification.
 

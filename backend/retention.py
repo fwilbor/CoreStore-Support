@@ -70,10 +70,23 @@ def purge_expired_idempotency_keys() -> int:
     return result.data
 
 
+def purge_operational_records() -> dict:
+    """Finished rate limit windows and old AI usage (migration 014)."""
+
+    result = (
+        get_database()
+        .rpc("purge_operational_records")
+        .execute()
+    )
+
+    return result.data
+
+
 CLEAN_UPS = {
     "customer records": "purge_expired_records",
     "conversations": "purge_expired_conversations",
     "request keys": "purge_expired_idempotency_keys",
+    "limit counters and AI usage": "purge_operational_records",
 }
 
 
@@ -129,3 +142,5 @@ if __name__ == "__main__":
     print("Conversations deleted:", purge_expired_conversations())
 
     print("Request keys deleted:", purge_expired_idempotency_keys())
+
+    print("Operational records deleted:", purge_operational_records())

@@ -359,9 +359,12 @@ def test_edit_knowledge_document(client, sign_in):
 
     assert response.json()["version"] == 2
 
-    db, called_id, payload, business_id, user_id = (
+    db, called_id, payload, business_id, user_id, expected_version = (
         mock_update.call_args.args
     )
+
+    # No If-Match header: the edit is not tied to a version.
+    assert expected_version is None
 
     assert (db, called_id, business_id, user_id) == (
         USER_DB, document_id, BUSINESS_ID, USER_ID

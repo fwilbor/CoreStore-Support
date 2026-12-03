@@ -33,6 +33,16 @@ const PUBLIC_API = `/api/v1/public/${BUSINESS_LOCATOR}`;
 
 async function request(endpoint, options = {}) {
 
+  return (await send(endpoint, options)).json();
+
+}
+
+
+// The whole response, for callers that need a
+// response header as well as the body.
+
+async function send(endpoint, options = {}) {
+
   const response = await fetch(
     `${API_URL}${endpoint}`,
     {
@@ -54,9 +64,16 @@ async function request(endpoint, options = {}) {
 
     // /api/v1 errors carry a code, for example
     // PROPOSAL_INVALID or RATE_LIMITED.
+    // Dashboard errors carry a sentence in "detail".
     try {
 
-      error.code = (await response.json())?.error?.code;
+      const body = await response.json();
+
+      error.code = body?.error?.code;
+
+      if (typeof body?.detail === "string") {
+        error.detail = body.detail;
+      }
 
     } catch {
 
@@ -68,7 +85,7 @@ async function request(endpoint, options = {}) {
 
   }
 
-  return response.json();
+  return response;
 }
 
 
@@ -258,6 +275,27 @@ export function createLead(payload, requestKey) {
 }
 
 
+// Ask the business to delete what it holds about
+// this email address. The answer is the same
+// whether or not anything is held.
+
+export function requestDeletion(email) {
+
+  return request(`${PUBLIC_API}/privacy-requests`, {
+
+    method: "POST",
+
+    headers: embedHeaders(),
+
+    body: JSON.stringify({ email }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
 // Create a support ticket. With attach_transcript,
 // the server attaches its own copy of the chat.
 
@@ -339,16 +377,50 @@ export function updateLeadStatus(
   id,
   status,
   token,
-  businessId
+  businessId,
+  version
+) {
+
+  return updateLead(id, { status }, token, businessId, version);
+
+}
+
+
+// "version" is the record's version when it was
+// shown. If someone else has changed the record
+// since, the server answers 409 and changes nothing.
+
+function versionHeader(version) {
+
+  return Number.isInteger(version)
+    ? { "If-Match": String(version) }
+    : {};
+
+}
+
+
+// Change a lead's status, outcome or assignee
+// (v0.7 step 5). changes may hold: status,
+// outcome_reason, won_value_minor, assignee_id.
+
+export function updateLead(
+  id,
+  changes,
+  token,
+  businessId,
+  version
 ) {
 
   return request(`/api/admin/leads/${id}`, {
 
     method: "PATCH",
 
-    headers: adminHeaders(token, businessId),
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(version),
+    },
 
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(changes),
 
     signal: AbortSignal.timeout(15000),
 
@@ -392,16 +464,35 @@ export function updateTicketStatus(
   id,
   status,
   token,
-  businessId
+  businessId,
+  version
+) {
+
+  return updateTicket(id, { status }, token, businessId, version);
+
+}
+
+
+// Change a ticket's status or assignee
+
+export function updateTicket(
+  id,
+  changes,
+  token,
+  businessId,
+  version
 ) {
 
   return request(`/api/admin/tickets/${id}`, {
 
     method: "PATCH",
 
-    headers: adminHeaders(token, businessId),
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(version),
+    },
 
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(changes),
 
     signal: AbortSignal.timeout(15000),
 
@@ -449,11 +540,13 @@ export function getKnowledgeGaps(token, businessId) {
 }
 
 
-// Mark a knowledge gap as resolved or dismissed
+// Change a knowledge gap. changes holds status and,
+// to mark it answered, linked_document_id: the
+// published document that answers the question.
 
-export function updateKnowledgeGapStatus(
+export function updateKnowledgeGap(
   id,
-  status,
+  changes,
   token,
   businessId
 ) {
@@ -464,7 +557,7 @@ export function updateKnowledgeGapStatus(
 
     headers: adminHeaders(token, businessId),
 
-    body: JSON.stringify({ status }),
+    body: JSON.stringify(changes),
 
     signal: AbortSignal.timeout(15000),
 
@@ -538,18 +631,209 @@ export function updateKnowledgeDocument(
   id,
   changes,
   token,
-  businessId
+  businessId,
+  version
 ) {
 
   return request(`/api/admin/knowledge/${id}`, {
 
     method: "PATCH",
 
-    headers: adminHeaders(token, businessId),
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(version),
+    },
 
     body: JSON.stringify(changes),
 
     signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ------------------------------------------
+// Knowledge workflow (v0.7 step 6)
+// ------------------------------------------
+// Any member writes a draft. Owners and
+// administrators publish it. Until then customers
+// keep getting the published wording.
+
+export function getKnowledgeDrafts(token, businessId, signal) {
+
+  return request("/api/admin/knowledge/drafts", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// payload: title, category, keywords, content and,
+// optionally, document_id (the document the draft
+// changes) and gap_id (the question it answers).
+
+export function createKnowledgeDraft(payload, token, businessId) {
+
+  return request("/api/admin/knowledge/drafts", {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(payload),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updateKnowledgeDraft(
+  id,
+  changes,
+  token,
+  businessId,
+  version
+) {
+
+  return request(`/api/admin/knowledge/drafts/${id}`, {
+
+    method: "PATCH",
+
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(version),
+    },
+
+    body: JSON.stringify(changes),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export async function deleteKnowledgeDraft(id, token, businessId) {
+
+  // The answer has no body.
+  await send(`/api/admin/knowledge/drafts/${id}`, {
+
+    method: "DELETE",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// draftVersion and documentVersion are the versions
+// the approver was looking at. If either has moved
+// on, the server answers 409 and publishes nothing.
+
+export function publishKnowledgeDraft(
+  id,
+  draftVersion,
+  documentVersion,
+  token,
+  businessId
+) {
+
+  return request(`/api/admin/knowledge/drafts/${id}/publish`, {
+
+    method: "POST",
+
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(draftVersion),
+    },
+
+    body: JSON.stringify(
+      Number.isInteger(documentVersion)
+        ? { document_version: documentVersion }
+        : {}
+    ),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// A document's earlier versions, newest first
+
+export function getKnowledgeVersions(id, token, businessId) {
+
+  return request(`/api/admin/knowledge/${id}/versions`, {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Publish the wording of an earlier version again
+
+export function rollbackKnowledgeDocument(
+  id,
+  version,
+  currentVersion,
+  token,
+  businessId
+) {
+
+  return request(`/api/admin/knowledge/${id}/rollback`, {
+
+    method: "POST",
+
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(currentVersion),
+    },
+
+    body: JSON.stringify({ version }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Ask the assistant a test question as if a draft
+// were published. Nothing is saved. payload:
+// question, title, category, keywords, content and,
+// optionally, document_id.
+
+export function previewKnowledge(payload, token, businessId) {
+
+  return request("/api/admin/knowledge/preview", {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(payload),
+
+    // The AI model can take a while.
+    signal: AbortSignal.timeout(45000),
 
   });
 
@@ -662,13 +946,22 @@ export function eraseCustomer(email, token, businessId) {
 
 // Mark a follow-up done, or reopen it
 
-export function updateTaskStatus(id, status, token, businessId) {
+export function updateTaskStatus(
+  id,
+  status,
+  token,
+  businessId,
+  version
+) {
 
   return request(`/api/admin/tasks/${id}`, {
 
     method: "PATCH",
 
-    headers: adminHeaders(token, businessId),
+    headers: {
+      ...adminHeaders(token, businessId),
+      ...versionHeader(version),
+    },
 
     body: JSON.stringify({ status }),
 
@@ -782,5 +1075,295 @@ export function updateInstallSettings(changes, token, businessId) {
     signal: AbortSignal.timeout(15000),
 
   });
+
+}
+
+
+// ==========================================
+// OWNER COMMAND CENTER (v0.7 step 5)
+// ==========================================
+
+// One page of leads or tickets, newest first.
+// Returns { rows, nextCursor }. nextCursor is null
+// on the last page.
+
+async function getPage(path, token, businessId, options = {}) {
+
+  const params = new URLSearchParams({
+    limit: String(options.limit ?? 50),
+  });
+
+  if (options.cursor) params.set("cursor", options.cursor);
+
+  if (options.status) params.set("status", options.status);
+
+  const response = await send(`${path}?${params}`, {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: options.signal ?? AbortSignal.timeout(15000),
+
+  });
+
+  return {
+    rows: await response.json(),
+    nextCursor: response.headers.get("X-Next-Cursor"),
+  };
+
+}
+
+
+export function getLeadsPage(token, businessId, options) {
+
+  return getPage("/api/admin/leads", token, businessId, options);
+
+}
+
+
+export function getTicketsPage(token, businessId, options) {
+
+  return getPage("/api/admin/tickets", token, businessId, options);
+
+}
+
+
+// One lead with its history
+
+export function getLeadDetail(id, token, businessId, signal) {
+
+  return request(`/api/admin/leads/${id}`, {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Add a note or a contact attempt to a lead.
+// type: "note" or "contact_attempt"
+
+export function addLeadActivity(id, type, note, token, businessId) {
+
+  return request(`/api/admin/leads/${id}/activities`, {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify({ type, note }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Open follow-ups, each with the lead or ticket it
+// is about
+
+export function getOpenTasks(token, businessId, signal) {
+
+  return request("/api/admin/tasks?open_only=true", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// The people a lead or ticket can be assigned to
+
+export function getMembers(token, businessId, signal) {
+
+  return request("/api/admin/members", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Counts for a range of days (YYYY-MM-DD, in the
+// business's timezone, both included). Without
+// dates: the last 30 days.
+
+export function getMetrics(token, businessId, range = {}, signal) {
+
+  const params = new URLSearchParams();
+
+  if (range.from) params.set("from", range.from);
+
+  if (range.to) params.set("to", range.to);
+
+  const query = params.size ? `?${params}` : "";
+
+  return request(`/api/admin/metrics${query}`, {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// TEAM, PRIVACY REQUESTS AND ACTIVITY (v0.7 step 7)
+// ==========================================
+
+function adminCall(method, token, businessId, body, signal) {
+
+  return {
+
+    method,
+
+    headers: adminHeaders(token, businessId),
+
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+
+    signal: signal ?? AbortSignal.timeout(15000),
+
+  };
+
+}
+
+
+// Invitations still waiting to be accepted (owners)
+
+export function getInvitations(token, businessId, signal) {
+
+  return request(
+    "/api/admin/invitations",
+    adminCall("GET", token, businessId, undefined, signal)
+  );
+
+}
+
+
+// Returns { invitation, delivery, emailed }.
+// delivery: "sent", "existing_account" or "failed".
+
+export function inviteMember(email, role, token, businessId) {
+
+  return request(
+    "/api/admin/members/invite",
+    adminCall("POST", token, businessId, { email, role })
+  );
+
+}
+
+
+export function resendInvitation(id, token, businessId) {
+
+  return request(
+    `/api/admin/invitations/${id}/resend`,
+    adminCall("POST", token, businessId)
+  );
+
+}
+
+
+export async function revokeInvitation(id, token, businessId) {
+
+  // The answer has no body.
+  await send(
+    `/api/admin/invitations/${id}`,
+    adminCall("DELETE", token, businessId)
+  );
+
+}
+
+
+export function updateMemberRole(userId, role, token, businessId) {
+
+  return request(
+    `/api/admin/members/${userId}`,
+    adminCall("PATCH", token, businessId, { role })
+  );
+
+}
+
+
+export async function removeMember(userId, token, businessId) {
+
+  await send(
+    `/api/admin/members/${userId}`,
+    adminCall("DELETE", token, businessId)
+  );
+
+}
+
+
+// Customers' requests to have their information
+// deleted (owners and administrators)
+
+export function getPrivacyRequests(token, businessId, signal) {
+
+  return request(
+    "/api/admin/privacy-requests",
+    adminCall("GET", token, businessId, undefined, signal)
+  );
+
+}
+
+
+// Deletes the customer's records and closes the
+// request. Returns how many records were deleted.
+
+export function completePrivacyRequest(id, token, businessId) {
+
+  return request(
+    `/api/admin/privacy-requests/${id}/complete`,
+    adminCall("POST", token, businessId)
+  );
+
+}
+
+
+export function declinePrivacyRequest(id, token, businessId) {
+
+  return request(
+    `/api/admin/privacy-requests/${id}/decline`,
+    adminCall("POST", token, businessId)
+  );
+
+}
+
+
+// The record of sensitive actions, newest first.
+// before: the created_at of the last entry already
+// shown, to read older ones.
+
+export function getAuditLog(token, businessId, before, signal) {
+
+  const query = before
+    ? `?before=${encodeURIComponent(before)}`
+    : "";
+
+  return request(
+    `/api/admin/audit-log${query}`,
+    adminCall("GET", token, businessId, undefined, signal)
+  );
 
 }

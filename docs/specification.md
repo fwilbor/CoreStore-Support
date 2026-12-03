@@ -2,7 +2,7 @@
 
 **As of:** 3 December 2026
 **Code version:** 0.6.0 plus unreleased work (IMP-012, 013, 014, 015, 016, 017 and the v0.7 foundation)
-**Status:** Development prototype. Not ready for public deployment (see section 10).
+**Status:** Development prototype, with the release gates built (v0.7 step 8). Not yet deployed: the hosting platform is still to be chosen, and nothing has been run against production services (see `acceptance-v0.7.md`).
 
 This document describes what CoreStore Support does today, as built. Planned work is listed separately in section 11 and in `product-improvements.md`.
 
@@ -139,7 +139,54 @@ Retrieval is weighted word matching, not vector search:
 - **Keyboard and screen readers.** The launcher is a labelled button. Opening moves focus into the panel, Escape or the close button closes it and returns focus to the launcher, and the conversation and any form in progress are kept. New messages are announced.
 - **Phones.** At 480px wide or less the open widget fills the screen.
 
-### 2.9 Interface
+### 2.9 Owner command center (v0.7 step 5)
+
+- **Action Center.** One list of every open follow-up, overdue first, then by due time. Each names its lead or ticket and who it is assigned to. Filter by everyone's, mine or unassigned. Mark done or open the lead from the list.
+- **Outcomes.** A lead is New, Contacted, Qualified, Won, Lost or Closed (outcome not recorded). Lost needs a reason. Won takes an optional value in the business's currency, entered by staff. The earlier "Closed" status is now "Closed (outcome not recorded)".
+- **Reopening.** Moving a closed lead back to an open status needs an owner or administrator and a reason, which is kept in the history.
+- **History.** Each lead has a timeline: when it arrived, every status change, assignment and priority override, and the notes and contact attempts staff add. Entries can't be edited or deleted, and staff can add only notes and contact attempts.
+- **Assignee.** A lead or ticket can be assigned to any member of the business.
+- **No overwritten changes.** Every lead, ticket and follow-up has a version. An edit says which version it was based on, and if someone else changed the record first it is refused (409), nothing is changed, and the dashboard shows the latest version with an explanation.
+- **Results.** The Overview shows counts for the last 7, 30 or 90 days in the business's timezone: conversations, leads, outcomes, won value per currency, median first-response time, tickets, alerts and open follow-ups. Each is shown with what it is a share of ("3 of 12 leads"). A value nobody entered is shown as missing, not as zero.
+- **Paged lists.** Leads and tickets load 50 at a time, newest first, with a status filter and "Load more".
+- **Switching business.** The previous business's records leave the screen at once, and an answer that arrives late for the previous business is discarded.
+
+### 2.10 Knowledge workflow (v0.7 step 6)
+
+- **Drafts.** Any member can write a draft: a new document, or a change to an existing one. A draft is kept apart from the document, so customers keep getting the published wording until the draft is published. A document has one draft at a time, and a business at most 100 drafts.
+- **Publishing.** Only owners and administrators publish. Publishing copies the draft into the document in one step, keeps the wording it replaced in the document's history, and removes the draft. If the draft or the document changed while it was being reviewed, publishing is refused (409) and nothing changes.
+- **Review.** A draft is shown beside the published wording, field by field. A warning appears if the document changed after the draft was started.
+- **Test question.** Before saving or publishing, a member can ask the assistant a question as if the wording were published. The answer says whether the wording was used. Nothing is saved, customers aren't affected, and each member gets 20 test questions per 10 minutes because each is a paid AI request.
+- **History and rollback.** Each document lists its earlier versions. An owner or administrator can restore one that was published at the time. A rollback is recorded as a new version, so nothing is lost.
+- **Editing directly.** Owners and administrators can still edit, publish and archive a document straight away, as before. The edit form also offers "Save as draft".
+- **Grouped gaps.** The same unanswered question asked again raises a count on the open gap instead of adding a row. Questions are matched ignoring case, punctuation and spacing. The list shows the most asked first.
+- **Linked gaps.** A gap is marked answered by naming the published document that answers it. The document's version at that time is recorded, and the gap shows if the document has since changed or is no longer published. A draft can be written for a gap: publishing it marks the gap answered. A question asked again after it was answered opens a new gap.
+
+### 2.11 Team and privacy requests (v0.7 step 7)
+
+- **Invitations.** An owner invites a person by email address and role. The invitation lasts 7 days and a business can have 25 waiting. A person with no CoreStore account is emailed a link by Supabase Auth; it opens the dashboard, where they choose a password. A person who already has an account is told by email (if Resend is set up) and joins the next time they sign in.
+- **Joining.** An invitation becomes a membership only when a signed-in account with that confirmed email address loads the dashboard. Knowing the link or the invitation's ID isn't enough.
+- **Roles and removal.** An owner changes a member's role or removes them. A removed member loses access at once, and their leads and tickets become unassigned. Owners can cancel or re-send a waiting invitation.
+- **The last owner.** The database refuses to remove or demote a business's only owner, and refuses to delete that person's account.
+- **Customers asking for deletion.** The customer page and the widget have an "Ask us to delete your information" link. The customer gives their email address and gets the same answer whether or not anything is held. Nothing is deleted yet: the request waits in the **Privacy** tab.
+- **Handling a request.** An owner or administrator approves or declines it. Approving deletes that customer's leads, tickets, linked conversations and unsent alerts for this business only, and closes the request, in one step. The email address is removed from the request once it is handled. **The owner must check the request is genuine**, because anyone can type any address.
+- **Activity log.** Sensitive actions are recorded by the database itself: team changes, invitations, deletion requests and deletions, knowledge published or taken out of use, and changes to retention, allowed websites and alert recipients. Entries hold who, what and when, and no customer details. Owners and administrators read it in the Privacy tab. Entries are kept for 365 days.
+
+### 2.12 Release gates (v0.7 step 8)
+
+- **Production check.** With `CORESTORE_ENV=production` the API and the alert worker refuse to start while a setting is unsafe: the development token is set, an allowed website or the dashboard address isn't `https`, a secret is missing or too short, or the limits aren't shared. `python config_check.py` reports the same without starting anything. Values are never printed. Local development isn't affected.
+- **HTTPS.** In production the API refuses a request its host received over plain http, and sends `Strict-Transport-Security`.
+- **Shared limits.** With `CORESTORE_RATE_LIMIT_STORE=database` every rate limit is counted in the database, so several backend processes share one count. Keys are stored as a keyed hash, so no network address is kept. If the database can't be asked, the process counts in its own memory for that request.
+- **Daily AI allowance.** Before each paid AI request, room for it is reserved in the business's daily allowance of tokens, and in an optional allowance for the whole deployment. With no room left the model isn't called: the customer is told the assistant has answered as many questions as it can today and is offered a person. Passing 80% and reaching the allowance are written to the business's activity log, once a day each. The day is UTC.
+- **How many at once.** One process makes at most 10 AI requests at a time. Beyond that a customer is asked to try again in a moment.
+- **Readiness and logs.** `GET /ready` says whether the database can be reached. Each request writes one log line with its route pattern, result and time taken, and no customer details.
+- **No secret in the browser.** `npm run check:bundle` reads the built files and fails on anything that looks like a secret, on any value from `backend/.env`, and on any `VITE_` setting outside the three allowed.
+- **Backup restore drill.** `python restore_drill.py` backs up the database, restores it into a throwaway Postgres on the same machine, checks every table came back with the same rows and access rules, and reports the time against the targets (24 hours of data, 4 hours to restore).
+- **CI.** `.github/workflows/ci.yml` runs the tests (including every migration on a fresh Postgres and the restore drill), lint, build, the bundle check, dependency scans and a secret scan.
+- **Privacy notice.** `/privacy` tells customers what is collected, why, who receives it and how to ask for deletion. It is linked from the customer page and the widget. The wording is a draft (see `docs/legal/`).
+- **Documents.** `docs/deployment.md`, `docs/runbooks.md`, `docs/legal/` and `docs/acceptance-v0.7.md`.
+
+### 2.13 Interface
 
 - Branded React interface with the CoreStore AI logo.
 - Light and dark themes, saved per browser.
@@ -166,15 +213,17 @@ There are two ways to sign in, chosen with a toggle on the sign-in form:
 
 | Tab | What it shows | Actions |
 |---|---|---|
-| **Overview** | 5 metrics (incl. open knowledge gaps), lead pipeline, most-asked open gaps | — |
-| **Customer Leads** | All leads for the business, with phone, source, priority, score, what the customer stated, how it was scored, and when the follow-up is due (overdue ones are marked) | Status: New → Contacted → Qualified → Closed. Set or remove your own priority, with a reason. Mark the follow-up done or reopen it |
-| **Support Tickets** | All tickets, with attached chat transcripts and when the follow-up is due | Status: Open → In progress → Resolved. Mark the follow-up done or reopen it |
+| **Overview** | 5 counts of the loaded records, results for a chosen period with their denominators (v0.7 step 5), and the lead pipeline | Choose the period: 7, 30 or 90 days |
+| **Action Center** (v0.7 step 5) | Every open follow-up, overdue first, with its lead or ticket and assignee | Filter, mark done, open the lead |
+| **Customer Leads** | Leads 50 at a time, newest first, with phone, source, priority, score, what the customer stated, how it was scored, the assignee, and when the follow-up is due (overdue ones are marked). Opening a lead shows its outcome, value, notes and history | Status: New, Contacted, Qualified, Won, Lost, Closed (outcome not recorded). Assign. Add a note or contact attempt. Set or remove your own priority, with a reason. Mark the follow-up done or reopen it. Filter by status |
+| **Support Tickets** | Tickets 50 at a time, with attached chat transcripts, the assignee and when the follow-up is due | Status: Open → In progress → Resolved. Assign. Mark the follow-up done or reopen it. Filter by status |
 | **Alerts** (v0.7 step 3) | Each owner alert and what happened to it, who receives alerts, and a warning if email sending isn't set up | Choose recipients, send a failed alert again (owners and administrators) |
-| **Knowledge Gaps** (IMP-017) | Questions the assistant couldn't answer | Status: Open, Added to knowledge base, Dismissed |
-| **Knowledge Base** (v0.7) | Every knowledge document, with reference, topic, version and status | Add, edit, publish, archive (owners and administrators) |
+| **Knowledge Gaps** (IMP-017, v0.7 step 6) | Questions the assistant couldn't answer, the most asked first, with how often each was asked and the document that answers it | Mark as answered by a published document, draft an answer, dismiss, reopen |
+| **Knowledge Base** (v0.7, step 6) | Drafts waiting for approval, and every knowledge document with reference, topic, version, status and history | Write and edit drafts, ask a test question (any member). Publish or discard a draft, edit, publish, archive, restore an earlier version (owners and administrators) |
 | **Business Profile** (v0.7) | The facts and tone the assistant uses | Edit (owners and administrators) |
-| **Website Widget** (v0.7 step 4) | The install line, allowed websites, colour and greeting, a live preview, and the timezone, working hours and service areas | Copy the install line. Change the settings (owners and administrators) |
-| **Privacy** (IMP-014) | Retention period, customer deletion | Change retention, delete a customer's records (owners and administrators) |
+| **Website Widget** (v0.7 step 4) | The install line, allowed websites, colour and greeting, a live preview, and the timezone, currency, working hours and service areas | Copy the install line. Change the settings (owners and administrators) |
+| **Privacy** (IMP-014) | Retention period, customer deletion, customers' deletion requests and the activity log (v0.7 step 7) | Change retention, delete a customer's records, approve or decline a deletion request (owners and administrators) |
+| **Team** (v0.7 step 7) | Members and their roles, and invitations waiting to be accepted | Invite, send again, cancel, change a role, remove a member (owners) |
 
 Records are refreshed by hand with the Refresh button.
 
@@ -200,15 +249,15 @@ Name, industry, description, products and services (up to 20), business hours, c
 
 Users have one of three roles per business:
 
-| Role | Leads, tickets, gaps | Knowledge base and business profile |
-|---|---|---|
-| `owner` | Read, change status | Read and edit |
-| `admin` | Read, change status | Read and edit |
-| `agent` | Read, change status | Read only |
+| Role | Leads, tickets, gaps | Knowledge base and business profile | Team |
+|---|---|---|---|
+| `owner` | Read, change status | Read and edit | See, invite, change roles, remove |
+| `admin` | Read, change status | Read and edit | See |
+| `agent` | Read, change status | Read only | See |
 
-Only owners and admins can change the retention period or delete customer records.
+Only owners and admins can change the retention period, delete customer records, handle customers' deletion requests, read the activity log, or reopen a closed lead.
 
-The rule is enforced twice: by the API (403) and by the database. Owners and admins are otherwise identical today. Memberships are still managed with SQL.
+The rule is enforced twice: by the API (403) and by the database. Since v0.7 step 7 owners manage memberships from the **Team** tab. The first owner of a new business is still added with SQL.
 
 ---
 
@@ -220,6 +269,7 @@ Base URL in development: `http://127.0.0.1:8000`. Interactive docs are at `/docs
 |---|---|---|---|
 | GET | `/` | Public | App name and version |
 | GET | `/health` | Public | Status, version, business, document count |
+| GET | `/ready` | Public | `ready` (200) or `unavailable` (503): can the database be reached |
 | GET | `/api/business` | Public | Public business profile |
 | POST | `/api/chat` | Public | Ask the assistant (`question`, optional `history`) |
 | POST | `/api/leads` | Public | Create a lead |
@@ -238,17 +288,42 @@ Base URL in development: `http://127.0.0.1:8000`. Interactive docs are at `/docs
 | GET | `/api/admin/alert-settings` | Signed in | Alert recipients, and whether email sending is set up |
 | PATCH | `/api/admin/alert-settings` | Owner or admin | Change the alert recipients (`recipients`, up to 10) |
 | GET | `/api/admin/knowledge-gaps` | Signed in | List knowledge gaps (latest 200) |
-| PATCH | `/api/admin/knowledge-gaps/{id}` | Signed in | Change gap status |
+| PATCH | `/api/admin/knowledge-gaps/{id}` | Signed in | Change gap status. Marking it resolved needs `linked_document_id`: a published document of the business |
 | GET | `/api/admin/knowledge` | Signed in | List knowledge documents, all statuses |
 | POST | `/api/admin/knowledge` | Owner or admin | Add a knowledge document |
-| PATCH | `/api/admin/knowledge/{id}` | Owner or admin | Edit, publish or archive a document |
+| PATCH | `/api/admin/knowledge/{id}` | Owner or admin | Edit, publish or archive a document. Accepts `If-Match` |
+| GET | `/api/admin/knowledge/drafts` | Signed in | List drafts waiting for approval |
+| POST | `/api/admin/knowledge/drafts` | Signed in | Write a draft: a new document, or a change to `document_id`. Optional `gap_id` |
+| PATCH | `/api/admin/knowledge/drafts/{id}` | Signed in | Change a draft. Accepts `If-Match` |
+| DELETE | `/api/admin/knowledge/drafts/{id}` | Author, owner or admin | Discard a draft |
+| POST | `/api/admin/knowledge/drafts/{id}/publish` | Owner or admin | Publish a draft. `If-Match` is the draft's version and `document_version` the document's; 409 if either has moved on |
+| GET | `/api/admin/knowledge/{id}/versions` | Signed in | A document's earlier versions |
+| POST | `/api/admin/knowledge/{id}/rollback` | Owner or admin | Publish an earlier version's wording again. Accepts `If-Match` |
+| POST | `/api/admin/knowledge/preview` | Signed in | Answer a test question as if a draft were published. Saves nothing. 20 per member per 10 minutes |
 | GET | `/api/admin/business` | Signed in | Full business profile |
 | PATCH | `/api/admin/business` | Owner or admin | Edit the business profile |
 | GET | `/api/admin/settings` | Signed in | Public slug, allowed websites, widget colour and greeting, timezone, working hours, service areas |
 | PATCH | `/api/admin/settings` | Owner or admin | Change any of those except the slug |
+| GET | `/api/admin/leads?limit&cursor&status` | Signed in | One page of leads, newest first. The `X-Next-Cursor` response header holds the cursor for the next page. Without `limit` the earlier whole list is returned. The same applies to `/api/admin/tickets` |
+| GET | `/api/admin/leads/{id}` | Signed in | One lead with its history |
+| PATCH | `/api/admin/leads/{id}` | Signed in (reopening: owner or admin) | Change status, outcome reason, won value or assignee. Optional `If-Match: <version>`: 409 if the lead has changed since. Tickets and tasks accept `If-Match` the same way |
+| POST | `/api/admin/leads/{id}/activities` | Signed in | Add a note or contact attempt |
+| GET | `/api/admin/members` | Signed in | The business's members, for assigning |
+| GET | `/api/admin/metrics?from&to` | Signed in | Counts for a range of days (at most 366) in the business's timezone. Default: the last 30 days |
 | GET | `/api/admin/privacy` | Signed in | Retention period |
 | PATCH | `/api/admin/privacy` | Owner or admin | Change the retention period |
-| POST | `/api/admin/customers/erase` | Owner or admin | Permanently delete one customer's leads and tickets (`email`, `confirm: true`) |
+| POST | `/api/admin/customers/erase` | Owner or admin | Permanently delete one customer's leads, tickets, linked conversations and unsent alerts (`email`, `confirm: true`) |
+| GET | `/api/admin/invitations` | Owner | Invitations waiting to be accepted |
+| POST | `/api/admin/members/invite` | Owner | Invite `email` as `role`. Answers 202 with the invitation and what happened to its email (`sent`, `existing_account` or `failed`). 409 if already a member or invited |
+| POST | `/api/admin/invitations/{id}/resend` | Owner | Send the invitation email again |
+| DELETE | `/api/admin/invitations/{id}` | Owner | Cancel an invitation |
+| PATCH | `/api/admin/members/{user_id}` | Owner | Change a member's role. 409 for the last owner |
+| DELETE | `/api/admin/members/{user_id}` | Owner | Remove a member. 409 for the last owner |
+| GET | `/api/admin/privacy-requests` | Owner or admin | Customers' deletion requests |
+| POST | `/api/admin/privacy-requests/{id}/complete` | Owner or admin | Delete the customer's records and close the request |
+| POST | `/api/admin/privacy-requests/{id}/decline` | Owner or admin | Close the request without deleting |
+| GET | `/api/admin/audit-log?limit&before` | Owner or admin | The activity log, newest first, up to 100 at a time |
+| POST | `/api/v1/public/{locator}/privacy-requests` | Allowed website | A customer asks for deletion (`email`). Always answers 202 `received`. 3 per visitor per hour |
 
 **Version 1 public API (used by the customer workspace):**
 
@@ -346,7 +421,7 @@ The `/api/v1` routes add limits per session: 10 chat messages a minute, 30 a min
 - Owners and admins can permanently delete one customer's leads and tickets by exact email address. The deletion is logged without the email address.
 
 **Deployment guards (IMP-014):**
-- With `CORESTORE_ENV=production`, the development token is refused.
+- With `CORESTORE_ENV=production`, the development token is refused, and the backend won't start while it is set (v0.7 step 8).
 - Only websites listed in `CORESTORE_ALLOWED_ORIGINS` can call the API from a browser. `*` is not accepted.
 
 ---
@@ -363,6 +438,10 @@ Run the migrations once each, in order, in the Supabase SQL Editor. 001–006 ha
 | `004_business_members.sql` | `business_members`, the `is_business_member()` check, and member read/update-status policies on all business tables |
 | `008_intelligent_intake.sql` | `businesses.service_areas`; `leads.phone` and `source`; `conversations.intake`; `action_proposals`, `lead_qualifications`, `consent_events`, `idempotency_keys`, `usage_events`; `create_public_lead()`, `create_public_ticket()`, `purge_expired_idempotency_keys()`; replaces `begin_chat_turn()` and `complete_chat_turn()` |
 | `010_website_widget.sql` | `businesses.widget_accent_color` and `widget_greeting` |
+| `011_command_center.sql` | Lead outcomes (won, lost, closed_unknown), value, currency, assignee and version; ticket assignee and version; task version; `lead_activities` history; `conversation_stats`; paged list, members and metrics functions; `businesses.currency` |
+| `012_knowledge_workflow.sql` | `knowledge_drafts` with its rules (any member writes, author or owner/admin discards); `publish_knowledge_draft()`; `knowledge_gaps` gains a question key, count, last-asked date and a link to the answering document; existing open gaps that ask the same question are folded into one; `record_knowledge_gap()`; retention counts a gap's age from when it was last asked |
+| `013_team_and_privacy.sql` | `business_invitations`, `privacy_requests` and `audit_logs` with their rules; owners may change and remove members; the last-owner guard; `accept_business_invitations()`, `record_privacy_request()`, `complete_privacy_request()`; `erase_customer_records()` now also removes conversations, cancels unsent alerts and refuses anyone but an owner or admin; triggers that write the activity log; the daily clean-up also removes handled requests and old log entries |
+| `014_release_gates.sql` | `rate_limit_counters` and `hit_rate_limits()`; `businesses.daily_ai_token_cap`; `ai_usage_daily` with `reserve_ai_request()` and `settle_ai_request()`; `purge_operational_records()`. Backend only |
 | `009_alerts_and_tasks.sql` | `businesses.notification_emails` and `follow_up_hours`; `tasks` and `notifications`; triggers that create a task and an alert with every lead and ticket, set the due time from the lead's priority, and complete the task when the lead or ticket is worked; `follow_up_due_at()`, `claim_notifications()`, `complete_notification()`, `record_delivery_report()`, `retry_notification()` |
 | `007_public_sessions.sql` | `businesses.slug`, `active`, `timezone`, `allowed_origins`; `conversations` and `conversation_messages`; `conversation_id` on leads and tickets; `begin_chat_turn()`, `complete_chat_turn()` and `purge_expired_conversations()` |
 | `006_privacy_safeguards.sql` | `businesses.retention_days`, delete permission for owners and admins on leads, tickets and gaps, `erase_customer_records()` and `purge_expired_records()` |
@@ -400,7 +479,7 @@ Optional safeguard settings (`CORESTORE_ENV`, `CORESTORE_ALLOWED_ORIGINS`, `CORE
 
 | `RESEND_API_KEY` | To send alerts | Resend API key. Alerts stay queued until this and the next one are set |
 | `CORESTORE_ALERT_FROM` | To send alerts | Sender of alert emails, on a domain verified in Resend |
-| `CORESTORE_DASHBOARD_URL` | Optional | Where an alert's link goes. Default `http://localhost:5173` |
+| `CORESTORE_DASHBOARD_URL` | Optional | Where an alert's link and an invitation's link go. Default `http://localhost:5173` |
 | `CORESTORE_ALERT_WORKER` | Optional | `inline` makes the API send alerts itself (local development). Otherwise run `python worker.py` |
 | `RESEND_WEBHOOK_SECRET` | Optional | Signing secret of the Resend webhook, for Delivered and Bounced states |
 
@@ -443,8 +522,11 @@ Optional safeguard settings (`CORESTORE_ENV`, `CORESTORE_ALLOWED_ORIGINS`, `CORE
 | `sessions.py` | Visitor session tokens and the conversation store |
 | `api_errors.py` | Standard error format and request IDs for `/api/v1` |
 | `origins.py` | Websites allowed to call the API and to open sessions |
-| `rate_limit.py` | Rate limits for chat, contact forms, sessions and failed sign-ins |
-| `retention.py` | Daily deletion of expired customer records |
+| `rate_limit.py` | Rate limits for chat, contact forms, sessions and failed sign-ins, in memory or shared through the database |
+| `spend.py` | The daily AI allowance: reserve before a request, settle after |
+| `config_check.py` | The production settings check |
+| `restore_drill.py` | Backup restore drill |
+| `retention.py` | Daily deletion of expired customer records, finished limit windows and old usage counts |
 | `database.py` | Supabase client using the secret key |
 
 **Frontend files:**
@@ -467,7 +549,7 @@ Run from `backend/` with the virtual environment active:
 python -m pytest -q
 ```
 
-**Result: 505 passed.**
+**Result: 773 passed.**
 
 | File | Covers |
 |---|---|
@@ -479,10 +561,14 @@ python -m pytest -q
 | `test_knowledge_admin.py` | Knowledge base and business profile editing, validation, role permissions |
 | `test_public_sessions.py` | Sessions, server-side context, two businesses in one deployment, tampered and expired tokens, allowed websites, per-session limits (v0.7 acceptance tests AT-02, AT-03, AT-06, AT-08) |
 | `test_intake.py` | Which facts are kept, and the scoring rules: same inputs give the same result, missing evidence is not scored (AT-09, AT-10) |
+| `test_command_center.py` | An edit based on an old version is refused and changes nothing, for leads, tickets and tasks (AT-18). Outcomes, reopening by role, notes that can't forge history, assigning, the team list, paging without gaps or repeats, and the date rules for metrics (AT-25) |
+| `test_knowledge_workflow.py` | An agent can't publish or roll back, and nothing is written (AT-04). Customers get only published wording, and get a published or rolled-back version straight away (AT-19). A recorded gap has personal details removed and a failure never reaches the customer (AT-20). Drafts, publish conflicts, history, test questions and their limit, gaps linked to documents |
+| `test_team_privacy.py` | An agent or administrator can't invite, change roles or remove members, and nothing is written or emailed (AT-04). Invitations, their email, joining at sign-in, the last owner. A customer's deletion request, who may approve it, and that it reaches only their own business (AT-23). The activity log |
+| `test_release_gates.py` | Unsafe production settings stop the backend and the worker; plain http refused (AT-27). Shared limits, the limit holding when the database fails, the AI allowance stopping paid requests (AT-21). Database and AI provider outage and recovery (AT-26). The request log holds no details |
 | `test_widget.py` | The widget's settings, which websites may embed it, two businesses' branding, the headers a browser must be allowed to send, and the install and settings routes (AT-02, AT-24) |
 | `test_alerts.py` | The alert email (no customer details), how each Resend reply is treated, the same send key on a repeated send, the worker loop, signed delivery reports, and the tasks, alerts and recipients routes |
 | `test_safeguards.py` | Rate limits, failed sign-in limit, production guard, allowed websites, retention clean-up, customer erasure |
-| `test_database_security.py` | Runs every migration on a temporary local Postgres, then about 250 checks of tenant isolation, role permissions, column limits, versioning, deletion, retention, slugs, the conversation store, and intake: one record per repeated request, proposals used once, transcript only when chosen, priority overrides (AT-12, AT-13, AT-22). For alerts and tasks: no task or alert without its lead, due times across weekends and a daylight-saving change, leases, recovery of an interrupted send, limited retries and manual retry (AT-14, AT-15, AT-16, AT-17). Skipped if the Postgres tools aren't installed. |
+| `test_database_security.py` | Runs every migration on a temporary local Postgres, then about 460 checks of tenant isolation, role permissions, column limits, versioning, deletion, retention, slugs, the conversation store, and intake: one record per repeated request, proposals used once, transcript only when chosen, priority overrides (AT-12, AT-13, AT-22). For alerts and tasks: no task or alert without its lead, due times across weekends and a daylight-saving change, leases, recovery of an interrupted send, limited retries and manual retry (AT-14, AT-15, AT-16, AT-17). For the command center: versions, outcome rules, reopening, history that members can't forge, paging, and a metrics fixture with fixed expected numbers across a timezone boundary, missing values and two currencies (AT-18, AT-25). Skipped if the Postgres tools aren't installed. | Then backs the database up and restores it into a second throwaway Postgres (AT-28)
 
 **Frontend:** `npm run lint` and `npm run build` both pass.
 
@@ -497,7 +583,8 @@ python -m pytest -q
 **Not covered:**
 - `test_openai.py` is a manual script that makes a real, paid OpenAI call. It is excluded from `pytest`; run it with `python test_openai.py`.
 - The database rules are tested on plain Postgres with a stand-in for Supabase's roles and `auth.uid()`. The path through the real Supabase API (sign-in tokens, PostgREST) is still checked by hand (section 11).
-- The dashboard tabs haven't been checked in a browser, and neither has anything against the real backend and database.
+- The step 5 screens (Overview results, Action Center, leads, lead detail) were checked in headless Chrome against a stand-in API at 1280px and 320px, including switching business while an answer for the previous one was still on its way (AT-05) and a change made by someone else first (AT-18). The other dashboard tabs haven't been checked in a browser, and nothing has been checked against the real backend and database.
+- The step 6 screens (Knowledge Base and Knowledge Gaps) were checked the same way on 3 December 2026, as owner and as agent: review, test question, a publish refused because the document changed, rollback, a gap answered by a draft, and switching business while a test question and a history were still loading. That is a hand check, not part of `pytest`, and not against the real Supabase project or the real AI model.
 - The assistant's new answer format (intent and facts) hasn't been tried against the real OpenAI API. The tests use a stand-in.
 - No alert email has been sent through the real Resend API, and the delivery webhook hasn't received a real report. The tests use stand-ins.
 
@@ -512,7 +599,7 @@ python -m pytest -q
 - **No screens for onboarding.** New businesses and memberships are created with SQL.
 - **Knowledge history can't be viewed or restored** in the dashboard, although every version is kept.
 - **A new session starts on every page load.** The conversation isn't restored after a refresh, and if a session ends mid-chat the next message starts a new conversation without the earlier context.
-- **Rate limits are per backend process.** Running several processes or servers needs a shared counter store.
+- **Shared rate limits use fixed windows.** A limit of 10 a minute can let up to 20 through across the moment one window ends and the next begins. Limits kept in memory (local development) don't have this.
 - **Retention runs inside the backend.** If the backend isn't running, nothing is deleted until it next starts.
 - **No customer-facing privacy notice or self-service deletion.** A customer asks the business, and the business deletes from the Privacy tab.
 - **Until a business lists the places it serves**, the service-area part of the score is not assessed.
@@ -522,14 +609,37 @@ python -m pytest -q
 - **Token use is recorded but not shown or capped yet.**
 - **Alerts need the worker running.** If `worker.py` isn't running (and the inline option is off), alerts wait in the queue. Nothing warns anyone that the queue is growing yet.
 - **Changing working hours or the timezone doesn't move follow-ups that already exist.**
-- **One follow-up per lead or ticket.** Tasks have no assignee, notes or reminders, and a due time can't be edited. There's no single list of tasks in the dashboard yet (the Action Center is build plan step 5).
+- **One follow-up per lead or ticket.** A follow-up has no reminders and its due time can't be edited. It takes its assignee from its lead or ticket.
+- **Conversation counts start when migration 011 is run.** Earlier conversations aren't counted. Leads, tickets and alerts from before are.
+- **First-response time is what staff record**: the first contact attempt logged or the first move off "New". A call nobody logged isn't counted.
+- **Won value is entered by staff** and isn't checked against anything. Totals are per currency and aren't converted.
+- **A lead's history holds at most the latest 200 entries on screen.**
+- **Tickets have an assignee but no notes or history yet.**
+- **The Action Center's "Open ticket" goes to the ticket list**, not to the ticket itself.
+- **Knowledge gaps, alerts and knowledge documents are not paged.**
 - **Changing a lead's priority by hand doesn't move its due time.**
 - **Leads and tickets created before migration 009 have no follow-up task or alert.**
 - **All recipients of an alert are on one email**, so they can see each other's addresses.
 - **Sending an "Unknown" alert again can produce a second email**, because it may already have been sent. The dashboard asks first.
 - **Delivery reports are optional.** Without the Resend webhook, an alert stays at "Sent".
-- **No pagination.** Every lead and ticket loads at once. Knowledge gaps are capped at 200.
-- **The development token bypasses row-level security.** It must be unset in any public deployment.
+- **Knowledge gaps are capped at 200.**
+- **A document's history starts when it was first changed after migration 005.** Rollback offers only versions that were published at the time.
+- **Publishing a draft replaces the whole document's wording.** If the document changed after the draft was started, the reviewer is warned and sees the difference, but the two aren't merged.
+- **Gaps are matched by wording, not meaning.** "Do you deliver?" and "Is delivery available?" are two gaps.
+- **Running migration 012 folds duplicate open gaps into one.** The earliest row is kept with the total count and the first and last dates; the other rows are deleted.
+- **A published change reaches customers at once on the process that handled it.** With several backend processes, the others pick it up within 30 seconds.
+- **The AI allowance is counted in tokens, not money**, and its day is UTC. Set a monthly spending limit with the AI provider as well.
+- **The limit on AI requests at once is per backend process.**
+- **Nothing watches the logs yet.** The signals to alert on are listed in `docs/runbooks.md`.
+- **The restore drill covers CoreStore's own tables and the list of accounts.** Passwords and Supabase's own settings are covered only by Supabase's backups.
+- **The widget page doesn't yet send `frame-ancestors`.**
+- **The privacy notice and pilot terms are drafts** and haven't been reviewed by a lawyer.
+- **A deletion request isn't verified by email.** The customer isn't sent a confirmation link. The owner or administrator decides whether the request is genuine before approving it.
+- **Nobody is alerted when a deletion request arrives.** It appears in the Privacy tab the next time records are loaded.
+- **Invitation emails for new people are sent by Supabase Auth**, with its template and its sending limits. The link works only if the dashboard's address is in Supabase's list of allowed redirect addresses.
+- **Removing a member doesn't change who receives alerts.** Alert recipients are a separate list in the Alerts tab.
+- **The activity log starts when migration 013 is run**, and records actions made with the development token as "CoreStore system".
+- **The development token bypasses row-level security.** It works only outside production: with `CORESTORE_ENV=production` the backend won't start while it is set.
 - **No real-world customer validation yet.**
 
 ---
@@ -538,7 +648,12 @@ python -m pytest -q
 
 ### Immediately (setup and checks)
 
-0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql` and `010_website_widget.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until all four are run the customer workspace and the widget can't load a business from the database.
+0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql`, `010_website_widget.sql`, `011_command_center.sql`, `012_knowledge_workflow.sql`, `013_team_and_privacy.sql` and `014_release_gates.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until 007 to 010 are run the customer workspace and the widget can't load a business from the database. Until 011 is run the Action Center, results, lead history and Won/Lost statuses don't work; the rest of the dashboard does.
+0. For invitations, in Supabase open **Authentication → URL Configuration** and add the dashboard's address ending in `/admin` (locally `http://localhost:5173/admin`) to the redirect addresses. Set `CORESTORE_DASHBOARD_URL` in `backend/.env` to the dashboard's address. Keep public sign-ups off and email confirmation on.
+0. Try the team: as an owner, invite an address you can read, open the emailed link, choose a password and check you arrive in the business with the right role. Change the role, then remove the member. Try to remove yourself as the only owner (refused).
+0. Try a deletion request: on the customer page choose "Ask us to delete your information", then approve it in the Privacy tab and check the lead is gone and the activity log shows it.
+0. Try the knowledge workflow: sign in as an agent and draft a change, sign in as an owner, ask a test question against it and publish it, then restore the earlier version from History. Mark a knowledge gap as answered by a document.
+0. Try the command center: mark a lead won with a value, open the same lead in two browser windows and change it in both (the second is refused), and check the Overview results against what you entered.
 0. Try the widget: open the Website Widget tab, check the preview, then paste the install line into a test page on another address and confirm it appears.
 0. Set up alert email: verify a sending domain in Resend, put `RESEND_API_KEY` and `CORESTORE_ALERT_FROM` in `backend/.env`, and start `python worker.py` (or set `CORESTORE_ALERT_WORKER=inline`). Then submit a lead and check that the email arrives and the Alerts tab shows it as Sent.
 1. Create an account in **Authentication → Users**.
@@ -554,13 +669,16 @@ python -m pytest -q
 5. **Isolation check:**
    - create a second business and a second user who is a member of it only;
    - confirm each user sees only their own records.
-6. Commit the work.
+6. Commit the work, push, and check the CI run on GitHub is green.
+7. Choose a host and follow `docs/deployment.md`, then work through the last column of `docs/acceptance-v0.7.md`.
+8. Run the restore drill against the real database and record it in `docs/runbooks.md`.
+9. Have `docs/legal/` reviewed.
 
 ### Backlog (in recommended order)
 
 | ID | Item | Why next |
 |---|---|---|
-| IMP-014 | Privacy, retention and abuse prevention: rate limits, data deletion and retention | **Built.** Remaining: a shared counter store before running several backend processes, and a customer-facing privacy notice |
+| IMP-014 | Privacy, retention and abuse prevention: rate limits, data deletion and retention | **Built.** Remaining: a legal review of the draft privacy notice |
 | IMP-018 | Self-service profile and knowledge base editing | **Built** (v0.7 foundation). Remaining: turn a knowledge gap into a document in one click, and view or restore old versions |
 | IMP-005 | Embeddable website assistant | **Built** (v0.7 step 4). Remaining: the `frame-ancestors` browser rule, with hosting (build plan step 8) |
 | IMP-003 | Business owner notifications | **Built** (v0.7 step 3). Remaining: reminders for overdue follow-ups, and a warning when the queue stops moving |
