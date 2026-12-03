@@ -9,6 +9,9 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("OPENAI_API_KEY", "test-key")
 os.environ.setdefault("OPENAI_MODEL", "test-model")
 
+import tenant_service
+
+from conftest import DEFAULT_BUSINESS_ID
 from main import app
 from schemas import AssistantResponse
 
@@ -202,12 +205,17 @@ def test_business_mismatch():
     businesses.
     """
 
+    business, _ = tenant_service.bundled_configuration()
+
     with patch(
-        "main.load_knowledge_base",
-        return_value={
-            "business_name": "Different Business",
-            "documents": []
-        }
+        "tenant_service.bundled_configuration",
+        return_value=(
+            business,
+            {
+                "business_name": "Different Business",
+                "documents": []
+            }
+        )
     ):
 
         with pytest.raises(
@@ -296,7 +304,7 @@ def test_knowledge_gap_is_recorded(client):
         mock_log.assert_called_once_with(
             "Do you integrate with Salesforce?",
             "services",
-            "CoreStore AI"
+            DEFAULT_BUSINESS_ID
         )
 
 

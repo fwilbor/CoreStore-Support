@@ -13,11 +13,21 @@ import {
   AlertCircle,
   ArrowLeft,
   MessageCircleQuestion,
+  BookOpen,
+  Building2,
+  Lock,
 } from "lucide-react";
 
 import BrandLogo from "./BrandLogo";
 
+import BusinessSettings from "./BusinessSettings";
+
+import KnowledgeManager from "./KnowledgeManager";
+
+import PrivacySettings from "./PrivacySettings";
+
 import {
+  getAdminBusinesses,
   getAdminProfile,
   getLeads,
   getTickets,
@@ -25,6 +35,14 @@ import {
   updateLeadStatus,
   updateTicketStatus,
   updateKnowledgeGapStatus,
+  getKnowledgeDocuments,
+  createKnowledgeDocument,
+  updateKnowledgeDocument,
+  getBusinessSettings,
+  updateBusinessSettings,
+  getPrivacySettings,
+  updatePrivacySettings,
+  eraseCustomer,
 } from "../services/api";
 
 import {
@@ -58,6 +76,30 @@ const GAP_STATUSES = [
   { value: "dismissed", label: "Dismissed" },
 ];
 
+// Remembers the last business chosen by users
+// who belong to several (this browser only).
+const BUSINESS_STORAGE_KEY = "corestore-admin-business";
+
+function readSavedBusiness() {
+
+  try {
+    return localStorage.getItem(BUSINESS_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+
+}
+
+function saveBusiness(businessId) {
+
+  try {
+    localStorage.setItem(BUSINESS_STORAGE_KEY, businessId);
+  } catch {
+    // Storage unavailable: the choice just isn't remembered.
+  }
+
+}
+
 const ROLE_LABELS = {
   owner: "Owner",
   admin: "Administrator",
@@ -85,7 +127,26 @@ const NAV_ITEMS = [
     label: "Knowledge Gaps",
     Icon: MessageCircleQuestion,
   },
+  {
+    value: "knowledge",
+    label: "Knowledge Base",
+    Icon: BookOpen,
+  },
+  {
+    value: "business",
+    label: "Business Profile",
+    Icon: Building2,
+  },
+  {
+    value: "privacy",
+    label: "Privacy",
+    Icon: Lock,
+  },
 ];
+
+// Roles that may edit the knowledge base and
+// business profile (v0.7). Agents can read.
+const EDITOR_ROLES = ["owner", "admin"];
 
 
 // ==========================================
@@ -203,6 +264,12 @@ export default function AdminDashboard() {
 
   const [profile, setProfile] = useState(null);
 
+  // Businesses this user can manage, and the one
+  // currently shown
+  const [businesses, setBusinesses] = useState([]);
+
+  const [businessId, setBusinessId] = useState(null);
+
   const [authorized, setAuthorized] =
     useState(false);
 
@@ -217,6 +284,20 @@ export default function AdminDashboard() {
 
   const [gapsUnavailable, setGapsUnavailable] =
     useState(false);
+
+  // Knowledge base and business profile (v0.7)
+
+  const [documents, setDocuments] = useState([]);
+
+  const [businessSettings, setBusinessSettings] =
+    useState(null);
+
+  const [knowledgeUnavailable, setKnowledgeUnavailable] =
+    useState(false);
+
+  // Privacy (IMP-014). null = not loaded.
+
+  const [retentionDays, setRetentionDays] = useState(null);
 
 
   // Dashboard interface state
@@ -270,6 +351,10 @@ export default function AdminDashboard() {
 
     setProfile(null);
 
+    setBusinesses([]);
+
+    setBusinessId(null);
+
     setAuthorized(false);
 
     // End the Supabase session (in memory only)
@@ -283,6 +368,14 @@ export default function AdminDashboard() {
     setGaps([]);
 
     setGapsUnavailable(false);
+
+    setDocuments([]);
+
+    setBusinessSettings(null);
+
+    setKnowledgeUnavailable(false);
+
+    setRetentionDays(null);
 
     setActiveTab("overview");
 
@@ -306,12 +399,18 @@ export default function AdminDashboard() {
 
   }
 
+  const canEdit = EDITOR_ROLES.includes(profile?.role);
+
   const credentialsEntered =
     signInMethod === "token"
       ? Boolean(devToken.trim())
       : Boolean(email.trim() && password);
 
-  async function loadRecords(event) {
+  // targetBusinessId switches to another of the
+  // user's businesses; otherwise the current one
+  // (or, on sign-in, the last one used) is loaded.
+
+  async function loadRecords(event, targetBusinessId) {
 
     event?.preventDefault();
 
@@ -359,14 +458,35 @@ export default function AdminDashboard() {
         throw new Error("API request failed: 401");
       }
 
+      // Which businesses can this user manage?
+      const businessList =
+        await getAdminBusinesses(token);
+
+      if (!Array.isArray(businessList)) {
+        throw new Error("Unexpected API response.");
+      }
+
+      if (businessList.length === 0) {
+        throw new Error("API request failed: 403");
+      }
+
+      const wanted =
+        targetBusinessId ?? businessId ?? readSavedBusiness();
+
+      const selectedId = (
+        businessList.find(
+          (business) => business.business_id === wanted
+        ) ?? businessList[0]
+      ).business_id;
+
       const [profileData, leadData, ticketData] =
         await Promise.all([
 
-          getAdminProfile(token),
+          getAdminProfile(token, selectedId),
 
-          getLeads(token),
+          getLeads(token, selectedId),
 
-          getTickets(token),
+          getTickets(token, selectedId),
 
         ]);
 
@@ -383,6 +503,12 @@ export default function AdminDashboard() {
 
       setProfile(profileData);
 
+      setBusinesses(businessList);
+
+      setBusinessId(selectedId);
+
+      saveBusiness(selectedId);
+
       setLeads(leadData);
 
       setTickets(ticketData);
@@ -393,7 +519,7 @@ export default function AdminDashboard() {
       try {
 
         const gapData =
-          await getKnowledgeGaps(token);
+          await getKnowledgeGaps(token, selectedId);
 
         setGaps(Array.isArray(gapData) ? gapData : []);
 
@@ -404,6 +530,58 @@ export default function AdminDashboard() {
         setGaps([]);
 
         setGapsUnavailable(true);
+
+      }
+
+      // Knowledge base and business profile are
+      // optional too (they need migration 005).
+      try {
+
+        const [documentData, settingsData] =
+          await Promise.all([
+
+            getKnowledgeDocuments(token, selectedId),
+
+            getBusinessSettings(token, selectedId),
+
+          ]);
+
+        if (!Array.isArray(documentData)) {
+          throw new Error("Unexpected API response.");
+        }
+
+        setDocuments(documentData);
+
+        setBusinessSettings(settingsData);
+
+        setKnowledgeUnavailable(false);
+
+      } catch {
+
+        setDocuments([]);
+
+        setBusinessSettings(null);
+
+        setKnowledgeUnavailable(true);
+
+      }
+
+      // Privacy settings are optional as well
+      // (they need migration 006).
+      try {
+
+        const privacy =
+          await getPrivacySettings(token, selectedId);
+
+        setRetentionDays(
+          Number.isInteger(privacy?.retention_days)
+            ? privacy.retention_days
+            : null
+        );
+
+      } catch {
+
+        setRetentionDays(null);
 
       }
 
@@ -444,7 +622,10 @@ export default function AdminDashboard() {
               "Ask the business owner to add you."
             : expired
               ? "Your session has expired. Please sign in again."
-              : "Unable to connect. Check your backend and try again.")
+              : message.includes("429")
+                ? "Too many failed sign-in attempts. " +
+                  "Please wait a few minutes and try again."
+                : "Unable to connect. Check your backend and try again.")
         );
 
       } else {
@@ -512,7 +693,8 @@ export default function AdminDashboard() {
       const updatedRecord = await updateStatus(
         recordId,
         newStatus,
-        token
+        token,
+        businessId
       );
 
 
@@ -571,6 +753,210 @@ export default function AdminDashboard() {
       setBusy(false);
 
     }
+
+  }
+
+
+// ==========================================
+// 7b. EDIT KNOWLEDGE AND BUSINESS PROFILE (v0.7)
+// ==========================================
+
+  // Runs one edit and reports the result.
+  // Returns true when the backend confirmed it.
+
+  async function runEdit(edit, successMessage) {
+
+    if (!authorized || requestRef.current) {
+      return false;
+    }
+
+    requestRef.current = true;
+
+    setBusy(true);
+
+    setError("");
+
+    setSuccess("");
+
+    try {
+
+      const token = await currentToken();
+
+      if (!token) {
+        throw new Error("API request failed: 401");
+      }
+
+      await edit(token);
+
+      setSuccess(successMessage);
+
+      return true;
+
+    } catch (requestError) {
+
+      const message = requestError.message ?? "";
+
+      if (message.includes("401")) {
+
+        clearSession();
+
+        setError(
+          "Your session has expired. Please sign in again."
+        );
+
+      } else if (message.includes("403")) {
+
+        setError(
+          "Only owners and administrators can make this change."
+        );
+
+      } else if (message.includes("409")) {
+
+        setError(
+          "Your knowledge base has reached its limit " +
+          "of 200 documents."
+        );
+
+      } else {
+
+        setError(
+          "Unable to save the change. Check it and try again."
+        );
+
+      }
+
+      return false;
+
+    } finally {
+
+      requestRef.current = false;
+
+      setBusy(false);
+
+    }
+
+  }
+
+
+  function addDocument(values) {
+
+    return runEdit(async (token) => {
+
+      const created = await createKnowledgeDocument(
+        values,
+        token,
+        businessId
+      );
+
+      setDocuments((previous) => [created, ...previous]);
+
+    }, "Knowledge document added.");
+
+  }
+
+
+  function changeDocument(documentId, changes) {
+
+    return runEdit(async (token) => {
+
+      const updated = await updateKnowledgeDocument(
+        documentId,
+        changes,
+        token,
+        businessId
+      );
+
+      setDocuments((previous) =>
+        previous.map((document) =>
+          document.id === updated.id ? updated : document
+        )
+      );
+
+    }, "Knowledge document updated.");
+
+  }
+
+
+  function saveBusinessSettings(changes) {
+
+    return runEdit(async (token) => {
+
+      const updated = await updateBusinessSettings(
+        changes,
+        token,
+        businessId
+      );
+
+      setBusinessSettings(updated);
+
+      // Keep the header and business picker in step
+      // with a renamed business.
+      setProfile((previous) =>
+        previous
+          ? { ...previous, business_name: updated.name }
+          : previous
+      );
+
+      setBusinesses((previous) =>
+        previous.map((business) =>
+          business.business_id === updated.id
+            ? { ...business, business_name: updated.name }
+            : business
+        )
+      );
+
+    }, "Business profile updated.");
+
+  }
+
+
+  function saveRetention(days) {
+
+    return runEdit(async (token) => {
+
+      const updated = await updatePrivacySettings(
+        days,
+        token,
+        businessId
+      );
+
+      setRetentionDays(updated.retention_days);
+
+    }, "Retention period updated.");
+
+  }
+
+
+  // Returns how many records were deleted, or
+  // null if the request failed.
+
+  async function eraseCustomerRecords(email) {
+
+    let deleted = null;
+
+    const confirmed = await runEdit(async (token) => {
+
+      deleted = await eraseCustomer(
+        email,
+        token,
+        businessId
+      );
+
+      // Remove the deleted records from the screen.
+      const sameEmail = (record) =>
+        record.email?.toLowerCase() === email.toLowerCase();
+
+      setLeads((previous) =>
+        previous.filter((lead) => !sameEmail(lead))
+      );
+
+      setTickets((previous) =>
+        previous.filter((ticket) => !sameEmail(ticket))
+      );
+
+    }, "Customer records deleted.");
+
+    return confirmed ? deleted : null;
 
   }
 
@@ -1540,6 +1926,42 @@ export default function AdminDashboard() {
 
             </span>
 
+            {businesses.length > 1 && (
+
+              <label className="admin-business-picker">
+
+                Business
+
+                <select
+
+                  value={businessId ?? ""}
+
+                  onChange={(event) =>
+                    loadRecords(null, event.target.value)
+                  }
+
+                  disabled={busy}
+
+                >
+
+                  {businesses.map((business) => (
+
+                    <option
+                      key={business.business_id}
+                      value={business.business_id}
+                    >
+                      {business.business_name} ·{" "}
+                      {ROLE_LABELS[business.role] ?? business.role}
+                    </option>
+
+                  ))}
+
+                </select>
+
+              </label>
+
+            )}
+
             <div className="admin-toolbar-actions">
 
               <button
@@ -1680,6 +2102,44 @@ export default function AdminDashboard() {
 
             {activeTab === "gaps" &&
               renderKnowledgeGaps()}
+
+            {activeTab === "knowledge" && (
+
+              <KnowledgeManager
+                documents={documents}
+                unavailable={knowledgeUnavailable}
+                canEdit={canEdit}
+                busy={busy}
+                onCreate={addDocument}
+                onUpdate={changeDocument}
+              />
+
+            )}
+
+            {activeTab === "privacy" && (
+
+              <PrivacySettings
+                retentionDays={retentionDays}
+                unavailable={retentionDays === null}
+                canEdit={canEdit}
+                busy={busy}
+                onSaveRetention={saveRetention}
+                onErase={eraseCustomerRecords}
+              />
+
+            )}
+
+            {activeTab === "business" && (
+
+              <BusinessSettings
+                business={businessSettings}
+                unavailable={knowledgeUnavailable}
+                canEdit={canEdit}
+                busy={busy}
+                onSave={saveBusinessSettings}
+              />
+
+            )}
 
           </div>
 

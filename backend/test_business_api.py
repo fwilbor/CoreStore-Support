@@ -1071,11 +1071,7 @@ def test_redact_personal_details(text, expected):
     ) == expected
 
 
-def test_log_knowledge_gap_records_redacted_question(
-    monkeypatch
-):
-
-    monkeypatch.setenv("CORESTORE_BUSINESS_ID", BUSINESS_ID)
+def test_log_knowledge_gap_records_redacted_question():
 
     inserted = {}
 
@@ -1095,8 +1091,6 @@ def test_log_knowledge_gap_records_redacted_question(
             return FakeTable()
 
     with patch(
-        "business_service.verify_business"
-    ) as mock_verify, patch(
         "business_service.get_database",
         return_value=FakeDatabase()
     ):
@@ -1104,13 +1098,8 @@ def test_log_knowledge_gap_records_redacted_question(
         log_knowledge_gap(
             "Can you email me at a@b.com?",
             "services",
-            "CoreStore AI"
+            BUSINESS_ID
         )
-
-    mock_verify.assert_called_once_with(
-        business_id=BUSINESS_ID,
-        expected_name="CoreStore AI"
-    )
 
     assert inserted == {
         "business_id": BUSINESS_ID,
@@ -1119,43 +1108,17 @@ def test_log_knowledge_gap_records_redacted_question(
     }
 
 
-@pytest.mark.parametrize(
-
-    "business_id, failure",
-
-    [
-
-        ("not-a-uuid", None),
-
-        (BUSINESS_ID, RuntimeError("Database offline"))
-
-    ],
-
-    ids=["invalid-business-id", "database-failure"]
-
-)
-def test_log_knowledge_gap_never_raises(
-    monkeypatch,
-    business_id,
-    failure
-):
-
-    monkeypatch.setenv("CORESTORE_BUSINESS_ID", business_id)
+def test_log_knowledge_gap_never_raises():
 
     with patch(
-        "business_service.verify_business",
-        side_effect=failure
-    ), patch(
-        "business_service.record_knowledge_gap"
+        "business_service.record_knowledge_gap",
+        side_effect=RuntimeError("Database offline")
     ) as mock_record:
 
-        mock_record.side_effect = failure
-
         # Must not raise
-        log_knowledge_gap("Question?", "other", "CoreStore AI")
+        log_knowledge_gap("Question?", "other", BUSINESS_ID)
 
-    if business_id == "not-a-uuid":
-        mock_record.assert_not_called()
+    mock_record.assert_called_once()
 
 
 @pytest.mark.parametrize(

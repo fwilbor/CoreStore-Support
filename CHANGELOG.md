@@ -21,7 +21,29 @@ All notable development milestones for CoreStore Support are documented in this 
   - A `business_members` table links users to businesses with the roles owner, admin and agent.
   - Administrator API requests query the database as the signed-in user, so row-level security limits each user to their own business's leads, tickets and knowledge gaps.
   - Members can update only the `status` column.
+  - Users who belong to several businesses choose one from a picker in the dashboard. Adds `GET /api/admin/businesses`, and the browser can now send the `X-CoreStore-Business` header (CORS).
   - Requires migration `004_business_members.sql`, plus the `SUPABASE_PUBLISHABLE_KEY` setting in the backend and the `VITE_SUPABASE_*` settings in the frontend.
+
+- v0.7 foundation: database-managed business profiles and knowledge.
+  - Each business's profile and knowledge documents now live in the database instead of JSON files. The bundled JSON files remain only as a fallback for the default business when the database can't be reached.
+  - The customer API is tenant-aware: a request names its business with the `X-CoreStore-Business` header, or gets the default (`CORESTORE_BUSINESS_ID`). The customer workspace accepts `?business=<business id>`.
+  - New Knowledge Base and Business Profile tabs in the Business Operations Center, with add, edit, publish and archive. Every knowledge change is versioned and the previous version is kept.
+  - Roles now matter: owners and administrators edit, agents read. Enforced in the API and in the database.
+  - New endpoints: `GET/POST /api/admin/knowledge`, `PATCH /api/admin/knowledge/{id}`, `GET/PATCH /api/admin/business`.
+  - Database security tests (`test_database_security.py`) run every migration on a temporary local Postgres and check tenant isolation, role permissions and versioning with 62 checks.
+  - Requires migration `005_business_knowledge.sql`.
+
+- IMP-014: Privacy and abuse safeguards.
+  - Rate limits on the public endpoints: 20 chat messages a minute per visitor, 3,000 a day per business, and 5 contact form submissions per 10 minutes per visitor. Requests over a limit get `429` with `Retry-After`, and customers see a "please wait" message.
+  - Failed administrator sign-ins are limited to 10 per 5 minutes per visitor.
+  - Data retention: each business sets how long customer records are kept (30 to 1,095 days, default 365). A daily job deletes older leads, tickets with their transcripts, and knowledge gaps.
+  - Customer erasure: owners and administrators can permanently delete one customer's leads and tickets by email address. New Privacy tab in the Business Operations Center.
+  - The development token is refused when `CORESTORE_ENV=production`.
+  - Allowed websites (CORS) are configurable with `CORESTORE_ALLOWED_ORIGINS`.
+  - New endpoints: `GET/PATCH /api/admin/privacy`, `POST /api/admin/customers/erase`.
+  - Requires migration `006_privacy_safeguards.sql`.
+
+- v0.7 spec FR-05: the "attach chat transcript" box on the human assistance form is now unchecked by default.
 
 ### Proposed
 

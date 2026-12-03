@@ -1,15 +1,14 @@
+import asyncio
+import logging
+import os
+
 from contextlib import asynccontextmanager
 
-from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi import BackgroundTasks, Depends, FastAPI
 
 from fastapi.middleware.cors import CORSMiddleware
 
-from assistant import (
-    ask_assistant,
-    load_business_config
-)
-
-from knowledge_service import load_knowledge_base
+from assistant import ask_assistant
 
 from schemas import (
     ChatRequest,
@@ -22,6 +21,16 @@ from business_routes import (
     router as business_router
 )
 
+import retention
+import tenant_service
+
+from auth import development_token_blocked
+from rate_limit import limit_chat
+from tenant_service import Tenant, get_tenant
+
+
+logger = logging.getLogger("corestore")
+
 
 # ==========================================
 # 1. APPLICATION LIFECYCLE
@@ -33,10 +42,14 @@ VERSION = "0.6.0"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    # Load business information at startup
-    business = load_business_config()
-
-    knowledge_base = load_knowledge_base()
+    # Business profiles and knowledge are loaded
+    # from the database per request (see
+    # tenant_service.py). The bundled JSON files
+    # are the fallback for the default business,
+    # so they are validated at startup.
+    business, knowledge_base = (
+        tenant_service.bundled_configuration()
+    )
 
     # Prevent business data mismatches
     if (
@@ -48,14 +61,25 @@ async def lifespan(app: FastAPI):
             "base do not match."
         )
 
-    # Store configuration in application state
-    app.state.business = business
+    if development_token_blocked():
 
-    app.state.knowledge_base = knowledge_base
+        logger.warning(
+            "CORESTORE_ADMIN_TOKEN is set but ignored "
+            "because CORESTORE_ENV is production."
+        )
+
+    # IMP-014: delete expired customer records daily.
+    retention_task = (
+        asyncio.create_task(retention.run_daily())
+        if retention.job_enabled() else None
+    )
 
     print("CoreStore Support API initialized.")
 
     yield
+
+    if retention_task:
+        retention_task.cancel()
 
     print("CoreStore Support API shutting down.")
 
@@ -86,11 +110,36 @@ app.include_router(business_router)
 # 3. CORS CONFIGURATION
 # ==========================================
 
-origins = [
+# Websites allowed to call this API from a browser.
+# Set CORESTORE_ALLOWED_ORIGINS (comma-separated)
+# when deploying; the default is local development.
+
+DEFAULT_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:3000"
 ]
+
+
+def allowed_origins() -> list[str]:
+
+    configured = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "CORESTORE_ALLOWED_ORIGINS", ""
+        ).split(",")
+        if origin.strip()
+    ]
+
+    # "*" would let any website use the API.
+    configured = [
+        origin for origin in configured if origin != "*"
+    ]
+
+    return configured or DEFAULT_ORIGINS
+
+
+origins = allowed_origins()
 
 app.add_middleware(
 
@@ -102,7 +151,13 @@ app.add_middleware(
 
     allow_methods=["GET", "POST", "PATCH"],
 
-    allow_headers=["Content-Type", "Authorization"]
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        # Business choice for users in several
+        # businesses (see auth.py)
+        "X-CoreStore-Business"
+    ]
 )
 
 
@@ -132,20 +187,27 @@ def root():
     "/health",
     response_model=HealthResponse
 )
-def health(request: Request):
+def health():
 
-    business = request.app.state.business
+    # Reports the default business. If it cannot be
+    # loaded, the bundled configuration is reported
+    # so the health check itself never fails.
+    business_id = tenant_service.default_business_id()
 
-    knowledge_base = (
-        request.app.state.knowledge_base
-    )
+    try:
+
+        tenant = tenant_service.load_tenant(business_id)
+
+    except Exception:
+
+        tenant = tenant_service.bundled_tenant(business_id or "")
 
     return HealthResponse(
         status="healthy",
         version=VERSION,
-        business=business["business_name"],
+        business=tenant.business["business_name"],
         knowledge_documents=len(
-            knowledge_base["documents"]
+            tenant.knowledge_base["documents"]
         )
     )
 
@@ -158,9 +220,9 @@ def health(request: Request):
     "/api/business",
     response_model=BusinessResponse
 )
-def get_business(request: Request):
+def get_business(tenant: Tenant = Depends(get_tenant)):
 
-    business = request.app.state.business
+    business = tenant.business
 
     return BusinessResponse(
         business_name=business["business_name"],
@@ -180,24 +242,19 @@ def get_business(request: Request):
 
 @app.post(
     "/api/chat",
-    response_model=AssistantResponse
+    response_model=AssistantResponse,
+    dependencies=[Depends(limit_chat)]
 )
 def chat(
     payload: ChatRequest,
-    request: Request,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    tenant: Tenant = Depends(get_tenant)
 ):
-
-    business = request.app.state.business
-
-    knowledge_base = (
-        request.app.state.knowledge_base
-    )
 
     response = ask_assistant(
         question=payload.question,
-        business=business,
-        knowledge_base=knowledge_base,
+        business=tenant.business,
+        knowledge_base=tenant.knowledge_base,
         history=payload.history
     )
 
@@ -209,7 +266,7 @@ def chat(
             log_knowledge_gap,
             payload.question,
             response.category,
-            business["business_name"]
+            tenant.business_id
         )
 
     return response

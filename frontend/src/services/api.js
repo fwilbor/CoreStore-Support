@@ -12,6 +12,24 @@ const API_URL = (
 ).replace(/\/$/, "");
 
 
+// Which business the customer workspace is for.
+// Add ?business=<business id> to the page address
+// to serve a business other than the deployment's
+// default (sent as X-CoreStore-Business).
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const requestedBusiness = new URLSearchParams(
+  window.location.search
+).get("business");
+
+const PUBLIC_HEADERS =
+  requestedBusiness && UUID_PATTERN.test(requestedBusiness)
+    ? { "X-CoreStore-Business": requestedBusiness }
+    : {};
+
+
 // 2. REUSABLE HTTP REQUEST FUNCTION
 
 async function request(endpoint, options = {}) {
@@ -57,7 +75,10 @@ export function getHealth(signal) {
 
 export function getBusiness(signal) {
 
-  return request("/api/business", { signal });
+  return request("/api/business", {
+    headers: PUBLIC_HEADERS,
+    signal,
+  });
 
 }
 
@@ -70,6 +91,8 @@ export function sendMessage(question, history = []) {
   return request("/api/chat", {
 
     method: "POST",
+
+    headers: PUBLIC_HEADERS,
 
     body: JSON.stringify({ question, history }),
 
@@ -93,6 +116,8 @@ export function createLead(payload) {
 
     method: "POST",
 
+    headers: PUBLIC_HEADERS,
+
     body: JSON.stringify(payload),
 
     signal: AbortSignal.timeout(15000),
@@ -110,6 +135,8 @@ export function createTicket(payload) {
 
     method: "POST",
 
+    headers: PUBLIC_HEADERS,
+
     body: JSON.stringify(payload),
 
     signal: AbortSignal.timeout(15000),
@@ -124,17 +151,31 @@ export function createTicket(payload) {
 // ==========================================
 
 
+// Headers for administrator requests. businessId
+// chooses the business for users who belong to
+// several (sent as X-CoreStore-Business).
+
+function adminHeaders(token, businessId) {
+
+  return {
+    Authorization: `Bearer ${token}`,
+    ...(businessId
+      ? { "X-CoreStore-Business": businessId }
+      : {}),
+  };
+
+}
+
+
 // Retrieve all loaded business leads
 
-export function getLeads(token) {
+export function getLeads(token, businessId) {
 
   return request("/api/admin/leads", {
 
     method: "GET",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     signal: AbortSignal.timeout(15000),
 
@@ -145,15 +186,13 @@ export function getLeads(token) {
 
 // Retrieve business support tickets
 
-export function getTickets(token) {
+export function getTickets(token, businessId) {
 
   return request("/api/admin/tickets", {
 
     method: "GET",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     signal: AbortSignal.timeout(15000),
 
@@ -167,16 +206,15 @@ export function getTickets(token) {
 export function updateLeadStatus(
   id,
   status,
-  token
+  token,
+  businessId
 ) {
 
   return request(`/api/admin/leads/${id}`, {
 
     method: "PATCH",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     body: JSON.stringify({ status }),
 
@@ -192,16 +230,15 @@ export function updateLeadStatus(
 export function updateTicketStatus(
   id,
   status,
-  token
+  token,
+  businessId
 ) {
 
   return request(`/api/admin/tickets/${id}`, {
 
     method: "PATCH",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     body: JSON.stringify({ status }),
 
@@ -214,15 +251,13 @@ export function updateTicketStatus(
 
 // Signed-in administrator and their business (IMP-012)
 
-export function getAdminProfile(token) {
+export function getAdminProfile(token, businessId) {
 
   return request("/api/admin/me", {
 
     method: "GET",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     signal: AbortSignal.timeout(15000),
 
@@ -238,15 +273,13 @@ export function getAdminProfile(token) {
 
 // Retrieve questions the assistant could not answer
 
-export function getKnowledgeGaps(token) {
+export function getKnowledgeGaps(token, businessId) {
 
   return request("/api/admin/knowledge-gaps", {
 
     method: "GET",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     signal: AbortSignal.timeout(15000),
 
@@ -260,18 +293,200 @@ export function getKnowledgeGaps(token) {
 export function updateKnowledgeGapStatus(
   id,
   status,
-  token
+  token,
+  businessId
 ) {
 
   return request(`/api/admin/knowledge-gaps/${id}`, {
 
     method: "PATCH",
 
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: adminHeaders(token, businessId),
 
     body: JSON.stringify({ status }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Businesses the signed-in user can manage.
+// Needs no business choice, so it is called first.
+
+export function getAdminBusinesses(token) {
+
+  return request("/api/admin/businesses", {
+
+    method: "GET",
+
+    headers: adminHeaders(token),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// 7. KNOWLEDGE BASE AND BUSINESS PROFILE (v0.7)
+// ==========================================
+
+
+// Every knowledge document, including drafts
+
+export function getKnowledgeDocuments(token, businessId) {
+
+  return request("/api/admin/knowledge", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function createKnowledgeDocument(
+  payload,
+  token,
+  businessId
+) {
+
+  return request("/api/admin/knowledge", {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(payload),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updateKnowledgeDocument(
+  id,
+  changes,
+  token,
+  businessId
+) {
+
+  return request(`/api/admin/knowledge/${id}`, {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(changes),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// The full business profile the assistant uses
+
+export function getBusinessSettings(token, businessId) {
+
+  return request("/api/admin/business", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updateBusinessSettings(
+  changes,
+  token,
+  businessId
+) {
+
+  return request("/api/admin/business", {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify(changes),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// ==========================================
+// 8. PRIVACY (IMP-014)
+// ==========================================
+
+
+// How long customer records are kept
+
+export function getPrivacySettings(token, businessId) {
+
+  return request("/api/admin/privacy", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+export function updatePrivacySettings(
+  retentionDays,
+  token,
+  businessId
+) {
+
+  return request("/api/admin/privacy", {
+
+    method: "PATCH",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify({ retention_days: retentionDays }),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
+// Permanently delete one customer's records
+
+export function eraseCustomer(email, token, businessId) {
+
+  return request("/api/admin/customers/erase", {
+
+    method: "POST",
+
+    headers: adminHeaders(token, businessId),
+
+    body: JSON.stringify({ email, confirm: true }),
 
     signal: AbortSignal.timeout(15000),
 

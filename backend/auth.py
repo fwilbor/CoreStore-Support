@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import (
     HTTPAuthorizationCredentials,
     HTTPBearer,
@@ -40,6 +40,11 @@ from fastapi.security import (
 from postgrest import SyncPostgrestClient
 
 from database import get_database
+from rate_limit import (
+    client_address,
+    failed_sign_in_limiter,
+    too_many_requests,
+)
 
 
 logger = logging.getLogger("corestore.auth")
@@ -58,6 +63,16 @@ class AdminContext:
     user_id: str | None
     business_id: str
     role: Role
+    db: SyncPostgrestClient
+    auth_method: AuthMethod = "account"
+
+
+@dataclass(frozen=True)
+class AdminSession:
+    """A verified sign-in, before a business is chosen."""
+
+    user_id: str | None
+    memberships: list[dict]
     db: SyncPostgrestClient
     auth_method: AuthMethod = "account"
 
@@ -97,17 +112,32 @@ def verify_access_token(token: str) -> str | None:
 # DEVELOPMENT TOKEN (CORESTORE_ADMIN_TOKEN)
 # =========================================
 
-def development_token_context(
-    token: str,
-    requested_business: str | None,
-) -> AdminContext | None:
+def production_mode() -> bool:
+
+    return os.getenv("CORESTORE_ENV", "").strip().lower() == "production"
+
+
+def development_token_blocked() -> bool:
+    """A development token is configured but must not be used."""
+
+    return production_mode() and bool(
+        os.getenv("CORESTORE_ADMIN_TOKEN")
+    )
+
+
+def development_token_session(token: str) -> AdminSession | None:
     """
-    Context for the shared development token, or
+    Session for the shared development token, or
     None if the token is not the development token
     (or no development token is configured).
     """
 
     expected = os.getenv("CORESTORE_ADMIN_TOKEN")
+
+    # The token bypasses row-level security, so it
+    # is never accepted in production.
+    if production_mode():
+        return None
 
     if not expected or not secrets.compare_digest(
         token.encode(),
@@ -130,19 +160,10 @@ def development_token_context(
             detail="Administrator access unavailable.",
         )
 
-    if requested_business is not None and (
-        requested_business.lower() != business_id
-    ):
-
-        raise HTTPException(
-            status_code=403,
-            detail="You do not have access to this business.",
-        )
-
-    return AdminContext(
+    # The token is owner of the configured business only.
+    return AdminSession(
         user_id=None,
-        business_id=business_id,
-        role="owner",
+        memberships=[{"business_id": business_id, "role": "owner"}],
         db=db,
         auth_method="development_token",
     )
@@ -179,28 +200,37 @@ def user_database(token: str) -> SyncPostgrestClient:
 
 
 # =========================================
-# ADMINISTRATOR CONTEXT DEPENDENCY
+# ADMINISTRATOR SESSION DEPENDENCY
 # =========================================
 
-def get_admin_context(
+def get_admin_session(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
-    requested_business: str | None = Header(
-        default=None,
-        alias="X-CoreStore-Business",
-    ),
-) -> Iterator[AdminContext]:
+) -> Iterator[AdminSession]:
+    """Verify the sign-in and load the user's memberships."""
 
     if credentials is None or not credentials.credentials:
         raise unauthorized()
 
     token = credentials.credentials
 
+    # IMP-014: slow down guessing of tokens. Only
+    # failed attempts count, so signed-in users are
+    # never limited.
+    visitor = client_address(request)
+
+    wait = failed_sign_in_limiter.retry_after(visitor)
+
+    if wait:
+
+        raise too_many_requests(
+            wait,
+            "Too many failed sign-in attempts. Try again later."
+        )
+
     # Checked first, so the development token is
     # never sent to Supabase Auth.
-    development = development_token_context(
-        token,
-        requested_business,
-    )
+    development = development_token_session(token)
 
     if development is not None:
         yield development
@@ -209,6 +239,9 @@ def get_admin_context(
     user_id = verify_access_token(token)
 
     if user_id is None:
+
+        failed_sign_in_limiter.record(visitor)
+
         raise unauthorized("Your session is invalid or has expired.")
 
     try:
@@ -246,17 +279,38 @@ def get_admin_context(
                 detail="Administrator access unavailable.",
             )
 
-        membership = select_membership(
-            memberships,
-            requested_business,
-        )
-
-        yield AdminContext(
+        yield AdminSession(
             user_id=user_id,
-            business_id=membership["business_id"],
-            role=membership["role"],
+            memberships=memberships,
             db=db,
         )
+
+
+# =========================================
+# ADMINISTRATOR CONTEXT DEPENDENCY
+# =========================================
+
+def get_admin_context(
+    session: AdminSession = Depends(get_admin_session),
+    requested_business: str | None = Header(
+        default=None,
+        alias="X-CoreStore-Business",
+    ),
+) -> AdminContext:
+    """Choose the business this request acts for."""
+
+    membership = select_membership(
+        session.memberships,
+        requested_business,
+    )
+
+    return AdminContext(
+        user_id=session.user_id,
+        business_id=membership["business_id"],
+        role=membership["role"],
+        db=session.db,
+        auth_method=session.auth_method,
+    )
 
 
 def select_membership(

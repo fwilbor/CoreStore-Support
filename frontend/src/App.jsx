@@ -339,9 +339,14 @@ export default function App() {
 
       console.error(error);
 
+      // 429: the visitor or the business reached
+      // a message limit (IMP-014).
       setError(
-        "Unable to retrieve a response. " +
-        "Please try again."
+        error.message?.includes("429")
+          ? "You're sending messages very quickly. " +
+            "Please wait a moment and try again."
+          : "Unable to retrieve a response. " +
+            "Please try again."
       );
 
       setInput(cleanQuestion);

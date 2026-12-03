@@ -56,6 +56,10 @@ The frontend communicates with FastAPI through a centralized API service module.
 | Module | Responsibility |
 |---|---|
 | main.py | FastAPI application and route registration |
+| tenant_service.py | Per-business profile and knowledge loading, cache and fallback |
+| auth.py | Administrator sign-in, memberships and business choice |
+| rate_limit.py | Rate limits for chat, contact forms and failed sign-ins |
+| retention.py | Daily deletion of expired customer records |
 | assistant.py | OpenAI interaction and response generation |
 | knowledge_service.py | Weighted knowledge retrieval with word-form matching |
 | schemas.py | AI request and response contracts |
@@ -63,8 +67,8 @@ The frontend communicates with FastAPI through a centralized API service module.
 | business_service.py | Persistent business operations |
 | business_schemas.py | Business request and response validation |
 | database.py | Supabase client initialization |
-| business_config.json | Active business configuration |
-| knowledge_base.json | Business knowledge documents |
+| business_config.json | Fallback profile for the default business |
+| knowledge_base.json | Fallback knowledge for the default business |
 
 ## 5. AI Response Pipeline
 
@@ -146,10 +150,24 @@ erDiagram
 | POST | /api/chat | Public |
 | POST | /api/leads | Public |
 | POST | /api/tickets | Public |
-| GET | /api/admin/leads | Development administrator |
-| GET | /api/admin/tickets | Development administrator |
-| PATCH | /api/admin/leads/{lead_id} | Development administrator |
-| PATCH | /api/admin/tickets/{ticket_id} | Development administrator |
+| GET | /api/admin/businesses | Signed-in administrator |
+| GET | /api/admin/me | Signed-in administrator |
+| GET | /api/admin/leads | Signed-in administrator |
+| GET | /api/admin/tickets | Signed-in administrator |
+| PATCH | /api/admin/leads/{lead_id} | Signed-in administrator |
+| PATCH | /api/admin/tickets/{ticket_id} | Signed-in administrator |
+| GET | /api/admin/knowledge-gaps | Signed-in administrator |
+| PATCH | /api/admin/knowledge-gaps/{gap_id} | Signed-in administrator |
+| GET | /api/admin/knowledge | Signed-in administrator |
+| POST | /api/admin/knowledge | Owner or administrator role |
+| PATCH | /api/admin/knowledge/{document_id} | Owner or administrator role |
+| GET | /api/admin/business | Signed-in administrator |
+| PATCH | /api/admin/business | Owner or administrator role |
+| GET | /api/admin/privacy | Signed-in administrator |
+| PATCH | /api/admin/privacy | Owner or administrator role |
+| POST | /api/admin/customers/erase | Owner or administrator role |
+
+Public endpoints accept an optional `X-CoreStore-Business` header naming the business. Without it, the default business (`CORESTORE_BUSINESS_ID`) is used.
 
 ## 8. Security Architecture
 
@@ -160,15 +178,21 @@ The current development implementation includes:
 - Rejection of unexpected request fields.
 - Server-controlled business identifiers.
 - Individual administrator accounts through Supabase Auth (IMP-012).
-- Business membership (`business_members`) determines which business an administrator acts for. The browser can only choose among the user's own memberships, using the `X-CoreStore-Business` header.
+- Business membership (`business_members`) determines which business an administrator acts for. The browser can only choose among the user's own memberships, using the `X-CoreStore-Business` header. `GET /api/admin/businesses` lists them for the dashboard's business picker.
 - Administrator database requests run as the signed-in user with the publishable key, so Row Level Security policies enforce tenant isolation in Postgres (IMP-013).
 - Administrators can read their business's records and update only the `status` column (column-level grants).
 - Business-specific query filtering is kept in application code as a second layer.
 - The privileged secret key is stored only on the backend and is used only for public customer submissions and token verification.
 - No direct browser database access.
+- Rate limits on chat, contact forms and failed sign-ins, held in the backend process's memory (IMP-014).
+- Per-business retention period with a daily clean-up, and customer erasure by email address (IMP-014).
+- The development token is refused when `CORESTORE_ENV=production`.
+- Allowed browser origins are set with `CORESTORE_ALLOWED_ORIGINS`.
 - Optional development token (`CORESTORE_ADMIN_TOKEN`), checked first with a constant-time comparison and never sent to Supabase Auth. It acts as the owner of `CORESTORE_BUSINESS_ID` through the secret key, so row-level security does not apply. It is disabled when unset and must stay unset in public deployments.
 
-The customer-facing assistant still serves one business per deployment (`CORESTORE_BUSINESS_ID`). Serving several businesses from one deployment depends on IMP-005 and IMP-018.
+Since migration 005, business profiles and knowledge documents are stored per business in the database. Owners and administrators can edit them; agents can read. The rule is enforced by the API and by row-level security (`has_business_role`). Knowledge changes are versioned by a database trigger.
+
+The customer-facing API serves any business named in the `X-CoreStore-Business` header. An embeddable widget and per-business allowed websites (IMP-005) are not built yet.
 
 ## 9. Testing Architecture
 
@@ -176,6 +200,7 @@ The customer-facing assistant still serves one business per deployment (`CORESTO
 - 19 automated business API tests.
 - 20 manual MVE acceptance scenarios.
 - Mocked external dependencies for business API testing.
+- Database security tests: every migration is applied to a temporary local Postgres, followed by 78 checks of tenant isolation, role permissions, versioning, deletion and retention (`test_database_security.py`).
 - Manual Supabase integration verification.
 - Browser-based customer and administrator workflow verification.
 

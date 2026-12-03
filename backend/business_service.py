@@ -1,6 +1,8 @@
 
 import re
+import secrets
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from database import get_database
@@ -11,39 +13,15 @@ from database import get_database
 # Public submissions use the service-role client.
 
 from business_schemas import (
+    BusinessProfileUpdate,
+    KnowledgeDocumentCreate,
+    KnowledgeDocumentUpdate,
     KnowledgeGapUpdate,
     LeadCreate,
     LeadUpdate,
     TicketCreate,
     TicketUpdate
 )
-
-
-# =========================================
-# BUSINESS PROFILE VERIFICATION
-# =========================================
-
-def verify_business(
-    business_id: str,
-    expected_name: str
-) -> None:
-
-    result = (
-        get_database()
-        .table("businesses")
-        .select("id,name")
-        .eq("id", business_id)
-        .execute()
-    )
-
-    if (
-        not result.data
-        or result.data[0]["name"] != expected_name
-    ):
-
-        raise RuntimeError(
-            "Database business profile mismatch."
-        )
 
 
 # =========================================
@@ -296,6 +274,29 @@ def update_knowledge_gap(
 
 
 # =========================================
+# ADMINISTRATOR BUSINESS LIST
+# =========================================
+
+def get_businesses(
+    db,
+    business_ids: list[str]
+) -> list[dict]:
+
+    if not business_ids:
+        return []
+
+    result = (
+        db
+        .table("businesses")
+        .select("id,name")
+        .in_("id", business_ids)
+        .execute()
+    )
+
+    return result.data
+
+
+# =========================================
 # ADMINISTRATOR BUSINESS SUMMARY
 # =========================================
 
@@ -313,3 +314,215 @@ def get_business_summary(
     )
 
     return result.data[0] if result.data else None
+
+
+# =========================================
+# KNOWLEDGE DOCUMENTS (v0.7)
+# =========================================
+
+KNOWLEDGE_DOCUMENT_COLUMNS = (
+    "id,business_id,ref,title,category,keywords,"
+    "content,status,version,created_at,updated_at"
+)
+
+
+def get_knowledge_documents(
+    db,
+    business_id: str
+) -> list[dict]:
+
+    result = (
+        db
+        .table("knowledge_documents")
+        .select(KNOWLEDGE_DOCUMENT_COLUMNS)
+        .eq("business_id", business_id)
+        .order("updated_at", desc=True)
+        .limit(500)
+        .execute()
+    )
+
+    return result.data
+
+
+def new_document_ref() -> str:
+    """A short reference shown to customers as a source."""
+
+    return f"KB-{secrets.token_hex(3).upper()}"
+
+
+def create_knowledge_document(
+    db,
+    payload: KnowledgeDocumentCreate,
+    business_id: str,
+    user_id: str | None
+) -> dict:
+
+    data = payload.model_dump(mode="json")
+
+    data["business_id"] = business_id
+
+    data["ref"] = new_document_ref()
+
+    data["updated_by"] = user_id
+
+    result = (
+        db
+        .table("knowledge_documents")
+        .insert(data)
+        .execute()
+    )
+
+    return result.data[0]
+
+
+def update_knowledge_document(
+    db,
+    document_id: UUID,
+    payload: KnowledgeDocumentUpdate,
+    business_id: str,
+    user_id: str | None
+) -> dict | None:
+
+    # The database keeps the previous version and
+    # increases the version number (migration 005).
+    data = payload.model_dump(
+        mode="json",
+        exclude_unset=True
+    )
+
+    data["updated_by"] = user_id
+
+    result = (
+        db
+        .table("knowledge_documents")
+        .update(data)
+        .eq("id", str(document_id))
+        .eq("business_id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+# =========================================
+# BUSINESS PROFILE (v0.7)
+# =========================================
+
+BUSINESS_PROFILE_COLUMNS = (
+    "id,name,industry,description,products_and_services,"
+    "business_hours,contact_email,website,pricing_policy,"
+    "tone,escalation_policy"
+)
+
+
+def get_business_profile(
+    db,
+    business_id: str
+) -> dict | None:
+
+    result = (
+        db
+        .table("businesses")
+        .select(BUSINESS_PROFILE_COLUMNS)
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+def update_business_profile(
+    db,
+    payload: BusinessProfileUpdate,
+    business_id: str
+) -> dict | None:
+
+    data = payload.model_dump(
+        mode="json",
+        exclude_unset=True
+    )
+
+    data["updated_at"] = (
+        datetime.now(timezone.utc).isoformat()
+    )
+
+    result = (
+        db
+        .table("businesses")
+        .update(data)
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return result.data[0] if result.data else None
+
+
+# =========================================
+# PRIVACY (IMP-014)
+# =========================================
+
+def get_retention_days(
+    db,
+    business_id: str
+) -> int | None:
+
+    result = (
+        db
+        .table("businesses")
+        .select("retention_days")
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return (
+        result.data[0]["retention_days"]
+        if result.data else None
+    )
+
+
+def update_retention_days(
+    db,
+    retention_days: int,
+    business_id: str
+) -> int | None:
+
+    result = (
+        db
+        .table("businesses")
+        .update({"retention_days": retention_days})
+        .eq("id", business_id)
+        .execute()
+    )
+
+    return (
+        result.data[0]["retention_days"]
+        if result.data else None
+    )
+
+
+def erase_customer_records(
+    db,
+    email: str,
+    business_id: str
+) -> dict:
+    """
+    Permanently delete one customer's leads and
+    support tickets (with their chat transcripts).
+
+    The database function matches the exact email,
+    ignoring case, within this business only.
+    """
+
+    result = (
+        db
+        .rpc(
+            "erase_customer_records",
+            {
+                "target_business": business_id,
+                "target_email": email
+            }
+        )
+        .execute()
+    )
+
+    return result.data

@@ -58,6 +58,10 @@ class FakeQuery:
         self.filters[column] = value
         return self
 
+    def in_(self, column, values):
+        self.filters[column] = tuple(values)
+        return self
+
     def execute(self):
 
         self.database.queries.append(
@@ -69,9 +73,14 @@ class FakeQuery:
 
         rows = self.database.rows.get(self.table_name, [])
 
+        def matches(row, column, value):
+            if isinstance(value, tuple):
+                return row.get(column) in value
+            return row.get(column) == value
+
         return SimpleNamespace(data=[
             row for row in rows
-            if all(row.get(k) == v for k, v in self.filters.items())
+            if all(matches(row, k, v) for k, v in self.filters.items())
         ])
 
 
@@ -552,3 +561,132 @@ def test_user_database_requires_configuration(monkeypatch):
 
     with pytest.raises(RuntimeError):
         auth.user_database(TOKEN)
+
+
+# ==========================================
+# CHOOSING A BUSINESS (multi-business users)
+# ==========================================
+
+BUSINESS_ROWS = [
+    {"id": BUSINESS_A, "name": "Zeta Repairs", "industry": "Retail"},
+    {"id": BUSINESS_B, "name": "acme Bakery", "industry": "Food"},
+    {"id": str(uuid4()), "name": "Not Mine", "industry": "Other"},
+]
+
+
+def test_list_businesses_for_multi_business_user(client, signed_in):
+
+    signed_in({
+        "business_members": [
+            membership(BUSINESS_A, "owner"),
+            membership(BUSINESS_B, "agent"),
+        ],
+        "businesses": BUSINESS_ROWS,
+    })
+
+    # No X-CoreStore-Business header needed
+    response = client.get("/api/admin/businesses", headers=HEADERS)
+
+    assert response.status_code == 200
+
+    # Sorted by name, only the user's businesses
+    assert response.json() == [
+        {"business_id": BUSINESS_B, "business_name": "acme Bakery", "role": "agent"},
+        {"business_id": BUSINESS_A, "business_name": "Zeta Repairs", "role": "owner"},
+    ]
+
+
+def test_list_businesses_without_membership_is_empty(client, signed_in):
+
+    signed_in({"business_members": [], "businesses": BUSINESS_ROWS})
+
+    response = client.get("/api/admin/businesses", headers=HEADERS)
+
+    assert response.status_code == 200
+
+    assert response.json() == []
+
+
+def test_list_businesses_requires_sign_in(client):
+
+    response = client.get("/api/admin/businesses")
+
+    assert response.status_code == 401
+
+
+def test_list_businesses_lookup_failure(client, signed_in):
+
+    database = signed_in({
+        "business_members": [membership(BUSINESS_A)],
+        "businesses": BUSINESS_ROWS,
+    })
+
+    def fail(*_):
+        raise RuntimeError("Database offline")
+
+    original = FakeQuery.execute
+
+    def execute(self):
+        if self.table_name == "businesses":
+            fail()
+        return original(self)
+
+    with patch.object(FakeQuery, "execute", execute):
+        response = client.get("/api/admin/businesses", headers=HEADERS)
+
+    assert response.status_code == 503
+
+    assert "offline" not in response.text
+
+    assert database.closed is True
+
+
+def test_list_businesses_with_development_token(client, development_token):
+
+    response = client.get("/api/admin/businesses", headers=DEV_HEADERS)
+
+    assert response.status_code == 200
+
+    assert response.json() == [
+        {"business_id": BUSINESS_A, "business_name": "Acme", "role": "owner"},
+    ]
+
+
+def test_switching_business_changes_records(client, signed_in):
+
+    signed_in({
+        "business_members": [
+            membership(BUSINESS_A),
+            membership(BUSINESS_B),
+        ],
+        "leads": [lead(BUSINESS_A), lead(BUSINESS_B)],
+    })
+
+    for business in (BUSINESS_A, BUSINESS_B):
+
+        response = client.get(
+            "/api/admin/leads",
+            headers={**HEADERS, "X-CoreStore-Business": business}
+        )
+
+        assert response.status_code == 200
+
+        assert [row["business_id"] for row in response.json()] == [business]
+
+
+def test_browser_may_send_business_header(client):
+
+    response = client.options(
+        "/api/admin/leads",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "authorization,x-corestore-business",
+        }
+    )
+
+    assert response.status_code == 200
+
+    allowed = response.headers["access-control-allow-headers"].lower()
+
+    assert "x-corestore-business" in allowed

@@ -110,7 +110,7 @@ Create a local `.env` file using `.env.example` as a reference. You need:
 - the active business identifier;
 - optionally, `CORESTORE_ADMIN_TOKEN` for development sign-in (see below).
 
-Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `004_…`) in the Supabase SQL Editor.
+Initialize a dedicated development database by running the SQL migrations in `backend/migrations/` in numeric order (`001_…` through `006_…`) in the Supabase SQL Editor.
 
 ### Administrator accounts
 
@@ -169,12 +169,14 @@ The frontend defaults to the local backend at port 8000. Use `VITE_API_URL` if a
 From the backend directory with the Python virtual environment activated:
 
 ```bash
-python -m pytest test_api.py test_business_api.py -v
+python -m pytest -q
 ```
 
-Reported development milestone result: 30 passed.
+Current result: 203 passed.
 
-The business API tests use mocked external service operations. They do not establish comprehensive database security or production tenant isolation.
+- The API tests use mocked OpenAI and Supabase, so they never reach the real services.
+- `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.
+- `test_openai.py` is a manual script that makes a real OpenAI request. It is excluded from `pytest`; run it with `python test_openai.py`.
 
 Frontend verification:
 

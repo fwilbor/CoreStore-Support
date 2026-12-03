@@ -1134,6 +1134,36 @@
   color: #176b49;
 }
 
+.admin-business-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.admin-business-picker select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 0 10px;
+
+  background: var(--surface-alt);
+  color: var(--text);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-business-picker select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .admin-toolbar-actions {
   display: flex;
   align-items: center;
@@ -1586,6 +1616,143 @@
 
 
 /* ==========================================
+   11b. EDIT FORMS (knowledge base, business profile)
+   ========================================== */
+
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  margin-top: 14px;
+}
+
+.admin-record .admin-form label {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+
+.admin-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.admin-form input,
+.admin-form textarea,
+.admin-record .admin-form select {
+  width: 100%;
+  min-width: 0;
+
+  padding: 10px 12px;
+
+  background: var(--page);
+  color: var(--text);
+
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-form textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.admin-form input:focus,
+.admin-form textarea:focus,
+.admin-form select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.admin-form input:disabled,
+.admin-form textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.admin-form small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  margin-top: 4px;
+}
+
+.admin-form-actions button {
+  gap: 7px;
+
+  min-height: 40px;
+
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-record .admin-form label.admin-form-check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.admin-form-check input {
+  width: auto;
+  margin-top: 2px;
+}
+
+.admin-form-actions .admin-danger {
+  background: #b3393f;
+  border-color: #b3393f;
+  color: #ffffff;
+}
+
+.admin-form-actions .admin-danger:hover:not(:disabled) {
+  background: #992e34;
+}
+
+.admin-form-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.admin-status[data-status="draft"],
+.admin-status[data-status="archived"] {
+  opacity: 0.65;
+}
+
+.admin-navigation {
+  flex-wrap: wrap;
+}
+
+.admin-tab {
+  min-width: 150px;
+}
+
+@media (max-width: 640px) {
+
+  .admin-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  /* Six tabs: three per row on a phone */
+  .admin-tab {
+    min-width: 30%;
+  }
+
+}
+
+
+/* ==========================================
    12. EMPTY STATES
    ========================================== */
 
@@ -1737,6 +1904,15 @@
 
   .admin-toolbar-actions {
     width: 100%;
+  }
+
+  .admin-business-picker {
+    width: 100%;
+  }
+
+  .admin-business-picker select {
+    flex: 1;
+    min-width: 0;
   }
 
   .admin-toolbar-actions button {

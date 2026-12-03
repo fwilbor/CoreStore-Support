@@ -40,8 +40,10 @@ export default function ContactForm({
 
   const [consent, setConsent] = useState(false);
 
+  // Off by default: the customer chooses to share
+  // the conversation (v0.7 spec FR-05, AT-22).
   const [includeTranscript, setIncludeTranscript] =
-    useState(true);
+    useState(false);
 
   const [busy, setBusy] = useState(false);
 
@@ -101,11 +103,16 @@ export default function ContactForm({
 
       setReceipt(result);
 
-    } catch {
+    } catch (requestError) {
 
+      // 429: too many requests from this visitor
+      // (IMP-014).
       setError(
-        "We could not submit your request. " +
-        "Please try again."
+        requestError.message?.includes("429")
+          ? "You've sent several requests recently. " +
+            "Please try again in a few minutes."
+          : "We could not submit your request. " +
+            "Please try again."
       );
 
     } finally {
