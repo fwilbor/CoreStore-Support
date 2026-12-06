@@ -126,12 +126,13 @@ On the static host:
 ## 8. After the first deploy
 
 1. `curl https://<api address>/ready` answers `{"status":"ready"}`.
-2. `curl -H "Origin: https://not-yours.example" -I https://<api address>/api/business` has no `access-control-allow-origin` header.
-3. The sign-in page has no working development token.
-4. Sign in as the owner. Send a test lead from the customer page and check the alert email arrives.
-5. Invite a second address, accept it, then remove the member.
-6. Run the restore drill (runbooks, section 4) and write down the result.
-7. Work through `docs/acceptance-v0.7.md`, the "to do on the real deployment" column.
+2. `curl -H "Origin: https://not-yours.example" -I https://<api address>/api/v1/public/default/widget` has no `access-control-allow-origin` header.
+3. `curl -i -X POST https://<api address>/api/chat` answers `410` (the older public routes are closed in production).
+4. The sign-in page has no working development token.
+5. Sign in as the owner. Send a test lead from the customer page and check the alert email arrives.
+6. Invite a second address, accept it, then remove the member.
+7. Run the restore drill (runbooks, section 4) and write down the result.
+8. Work through `docs/acceptance-v0.7.md`, the "to do on the real deployment" column.
 
 ## 9. Not done yet
 

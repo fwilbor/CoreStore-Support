@@ -229,7 +229,7 @@ From the backend directory with the Python virtual environment activated:
 python -m pytest -q
 ```
 
-Current result: 773 passed.
+Current result: 780 passed.
 
 - The API tests use mocked OpenAI and Supabase, so they never reach the real services.
 - `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.

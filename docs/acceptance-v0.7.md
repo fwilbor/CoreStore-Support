@@ -3,7 +3,7 @@
 The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
 
 **Date of this record:** 2026-12-03
-**Automated result:** 773 backend tests pass (`python -m pytest -q`), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Automated result:** 780 backend tests pass (`python -m pytest -q`), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
 
 **How to read the columns**
 
@@ -41,7 +41,7 @@ No test has yet been run against the production services. The pilot should not s
 | AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px | A real phone, and a screen reader |
 | AT-25 | Metrics: right denominators, timezones, missing values, currency | `test_command_center.py`, DB | Step 5 | |
 | AT-26 | An outage gives a clear error, never a false success, and recovers | `test_release_gates.py` (database down and back, AI provider down and back), `test_alerts.py` (email provider), `test_public_sessions.py` (a save that fails answers 503) | | Pause the real database briefly and watch the customer page and `/ready` |
-| AT-27 | Production: https, restricted websites, no development token, no secret in the bundle | `test_release_gates.py`, `frontend/scripts/check-bundle.mjs` | | Section 8 of `docs/deployment.md` on the real host |
+| AT-27 | Production: https, restricted websites, no development token, no secret in the bundle | `test_release_gates.py` (including the older public routes closed in production), `frontend/scripts/check-bundle.mjs` | | Section 8 of `docs/deployment.md` on the real host |
 | AT-28 | A backup can be restored within the targets | `test_database_security.py` runs `restore_drill.py` between two throwaway databases | | **Run the drill against the production database** and record it in `docs/runbooks.md` |
 
 ## Gate for step 8

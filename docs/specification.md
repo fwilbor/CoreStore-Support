@@ -53,7 +53,7 @@ One deployment can serve several businesses. Each business has its own profile, 
 ### 2.2 Follow-up questions (IMP-016)
 
 - The server keeps the conversation and uses its own copy of the latest turns with each question, so "how much is that?" is understood. The browser no longer sends the history.
-- The assistant uses earlier turns only to understand the question, never as facts or promises. This matters most on the older `/api/chat` route, where the history still comes from the caller.
+- The assistant uses earlier turns only to understand the question, never as facts or promises. This matters most on the older `/api/chat` route, where the history still comes from the caller; that route is closed in production.
 
 ### 2.3 Knowledge retrieval (IMP-016)
 
@@ -270,10 +270,10 @@ Base URL in development: `http://127.0.0.1:8000`. Interactive docs are at `/docs
 | GET | `/` | Public | App name and version |
 | GET | `/health` | Public | Status, version, business, document count |
 | GET | `/ready` | Public | `ready` (200) or `unavailable` (503): can the database be reached |
-| GET | `/api/business` | Public | Public business profile |
-| POST | `/api/chat` | Public | Ask the assistant (`question`, optional `history`) |
-| POST | `/api/leads` | Public | Create a lead |
-| POST | `/api/tickets` | Public | Create a support ticket (optional `transcript`) |
+| GET | `/api/business` | Public, development only | Public business profile. Closed in production (410) |
+| POST | `/api/chat` | Public, development only | Ask the assistant (`question`, optional `history`). Closed in production (410) |
+| POST | `/api/leads` | Public, development only | Create a lead. Closed in production (410) |
+| POST | `/api/tickets` | Public, development only | Create a support ticket (optional `transcript`). Closed in production (410) |
 | GET | `/api/admin/businesses` | Signed in | Businesses the user can manage, with role (no business choice needed) |
 | GET | `/api/admin/me` | Signed in | Signed-in user, sign-in method, role and business |
 | GET | `/api/admin/leads` | Signed in | List leads |
@@ -347,7 +347,9 @@ Base URL in development: `http://127.0.0.1:8000`. Interactive docs are at `/docs
 - The customer workspace picks the business from `?business=<slug>` in the page address, and otherwise uses `default`.
 - Errors have one shape: `{"error": {"code", "message", "request_id", "details"}}`. Codes include `BUSINESS_NOT_FOUND`, `SESSION_REQUIRED`, `SESSION_EXPIRED`, `ORIGIN_NOT_ALLOWED`, `CONVERSATION_FULL`, `MESSAGE_IN_PROGRESS`, `RATE_LIMITED`, `VALIDATION_ERROR` and `UNAVAILABLE`.
 
-**Older public endpoints** (`/api/business`, `/api/chat`, `/api/leads`, `/api/tickets`) still work for local development. They take the business from an `X-CoreStore-Business: <business id>` header, or use the default, and keep their original error format. They accept chat history and transcripts from the caller, so they must be switched off or brought behind the same checks before a public deployment.
+**Older public endpoints** (`/api/business`, `/api/chat`, `/api/leads`, `/api/tickets`) still work for local development. They take the business from an `X-CoreStore-Business: <business id>` header, or use the default, and keep their original error format. They accept chat history and transcripts from the caller, which is why they are closed in production (below).
+
+**In production these four routes are closed.** With `CORESTORE_ENV=production` every request to them is answered `410 ENDPOINT_RETIRED` before any business is looked up, any limit counted, any AI request made or anything saved. They lack the `/api/v1` safeguards (the server's own copy of the conversation, duplicate protection, qualification and consent records), and nothing in the product calls them. The customer page and the widget use `/api/v1` only.
 
 **Admin requests** send `Authorization: Bearer <token>`, which is either a Supabase access token or the development token. A user who belongs to more than one business must also send `X-CoreStore-Business: <business id>`.
 
@@ -549,7 +551,7 @@ Run from `backend/` with the virtual environment active:
 python -m pytest -q
 ```
 
-**Result: 773 passed.**
+**Result: 780 passed.**
 
 | File | Covers |
 |---|---|
@@ -605,7 +607,7 @@ python -m pytest -q
 - **Until a business lists the places it serves**, the service-area part of the score is not assessed.
 - **Service fit is a simple word match** between what the customer asked for and the listed services. It can match too broadly, so treat it as a hint.
 - **Budget is stored as the customer's words**, not as an amount.
-- **The older `/api/leads` and `/api/tickets` routes have no duplicate protection, qualification or consent events.**
+- **The older `/api/chat`, `/api/leads` and `/api/tickets` routes lack the `/api/v1` safeguards** (caller-supplied history, no duplicate protection, qualification or consent events). They are closed in production and remain only for local development.
 - **Token use is recorded but not shown or capped yet.**
 - **Alerts need the worker running.** If `worker.py` isn't running (and the inline option is off), alerts wait in the queue. Nothing warns anyone that the queue is growing yet.
 - **Changing working hours or the timezone doesn't move follow-ups that already exist.**

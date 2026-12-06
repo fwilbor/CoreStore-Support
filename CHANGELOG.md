@@ -129,6 +129,7 @@ All notable development milestones for CoreStore Support are documented in this 
 - v0.7 step 8: release gates.
   - Changed: with `CORESTORE_ENV=production` the backend and the alert worker now refuse to start while the development token is set, where they used to start and ignore it. They also refuse while an allowed website or the dashboard address isn't `https`, a secret is missing, or limits aren't shared. `python config_check.py` reports the same. Local development is unchanged.
   - In production, requests received over plain http are refused and `Strict-Transport-Security` is sent.
+  - Changed: in production the older public routes `/api/business`, `/api/chat`, `/api/leads` and `/api/tickets` are closed and answer `410 ENDPOINT_RETIRED`. They lack the `/api/v1` safeguards, and the customer page and widget no longer use them. They still work in local development.
   - Rate limits can be counted in the database (`CORESTORE_RATE_LIMIT_STORE=database`), so several backend processes share them.
   - A daily AI allowance per business, and optionally for the whole deployment. When it is used up the AI model isn't called and customers are offered a person. Shown in the activity log at 80% and when reached.
   - At most 10 AI requests at once per process.

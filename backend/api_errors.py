@@ -113,6 +113,27 @@ access_log = logging.getLogger("corestore.access")
 # Answered over plain http too: the host's own checks.
 OPEN_PATHS = ("/health", "/ready")
 
+# The public routes from before /api/v1. They take
+# the conversation history from the caller, and the
+# contact forms have no duplicate protection,
+# qualification or consent record. Nothing in the
+# product calls them any more, so in production they
+# are closed: every request is refused here, before
+# any business is looked up, any limit counted or
+# any AI request made. They still work in local
+# development.
+LEGACY_PUBLIC_PATHS = frozenset((
+    "/api/business",
+    "/api/chat",
+    "/api/leads",
+    "/api/tickets",
+))
+
+
+def legacy_public_path(path: str) -> bool:
+
+    return path.rstrip("/") in LEGACY_PUBLIC_PATHS
+
 
 def install(app: FastAPI) -> None:
     """Add the request ID and the /api/v1 error format."""
@@ -141,6 +162,16 @@ def install(app: FastAPI) -> None:
             response = JSONResponse(
                 status_code=400,
                 content={"detail": "HTTPS is required."}
+            )
+
+        elif production and legacy_public_path(request.url.path):
+
+            response = error_response(
+                request,
+                410,
+                "ENDPOINT_RETIRED",
+                "This address is no longer available. "
+                f"Use {V1_PREFIX}public/{{business}} instead."
             )
 
         else:
