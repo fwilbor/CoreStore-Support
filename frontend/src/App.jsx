@@ -27,6 +27,7 @@ import DeletionRequestForm
 
 import {
   getHealth,
+  resetSession,
   startSession,
   sendMessage,
 } from "./services/api";
@@ -108,6 +109,9 @@ export default function App() {
 
   const [busy, setBusy] = useState(false);
 
+  // A new chat is being opened (see resetChat).
+  const [resetting, setResetting] = useState(false);
+
   const [error, setError] = useState("");
 
   const [connectionAttempt, setConnectionAttempt] =
@@ -134,6 +138,12 @@ export default function App() {
   const bottomRef = useRef(null);
 
   const sendingRef = useRef(false);
+
+  const inputRef = useRef(null);
+
+  // Set when the contact form closes, so focus goes
+  // back to the question box rather than the page.
+  const restoreFocusRef = useRef(false);
 
 
   // ========================================
@@ -231,8 +241,8 @@ export default function App() {
         setOnline(false);
 
         setError(
-          "Unable to connect to CoreStore Support. " +
-          "Please verify that the backend is running."
+          "We can't connect right now. " +
+          "Please try again in a moment."
         );
 
       } finally {
@@ -256,6 +266,33 @@ export default function App() {
     };
 
   }, [connectionAttempt]);
+
+
+  // The browser tab shows whose support page this is.
+  useEffect(() => {
+
+    if (business?.business_name) {
+      document.title = `${business.business_name} support`;
+    }
+
+  }, [business]);
+
+
+  // Back to the question box after the contact form
+  // closes or a new chat opens, for keyboard and
+  // screen-reader users. Waits until the box is
+  // enabled again.
+  useEffect(() => {
+
+    if (!contactMode && !resetting && restoreFocusRef.current) {
+
+      restoreFocusRef.current = false;
+
+      inputRef.current?.focus();
+
+    }
+
+  }, [contactMode, resetting]);
 
 
   // ========================================
@@ -353,8 +390,8 @@ export default function App() {
             "Please wait a moment and try again."
           : error.status === 409
             ? "This conversation has reached its limit. " +
-              "Refresh the page to start a new one."
-            : "Unable to retrieve a response. " +
+              "Choose \"New chat\" to start a new one."
+            : "We couldn't get an answer. " +
               "Please try again."
       );
 
@@ -393,6 +430,8 @@ export default function App() {
 
   function closeContactForm() {
 
+    restoreFocusRef.current = true;
+
     setContactMode(null);
 
     setContactProposal(null);
@@ -404,27 +443,56 @@ export default function App() {
   // 6. RESET CONVERSATION
   // ========================================
 
- 
-function resetChat() {
+   // A new chat is a new session on the server too.
+  // Otherwise the assistant would still remember the
+  // earlier messages, and "Include my chat
+  // conversation" would attach them to a support
+  // request after the customer cleared them.
 
-  if (sendingRef.current || !business) {
-    return;
+  async function resetChat() {
+
+    if (sendingRef.current || !business) {
+      return;
+    }
+
+    sendingRef.current = true;
+
+    setResetting(true);
+
+    setMessages([
+      createWelcomeMessage(
+        business.business_name
+      ),
+    ]);
+
+    setInput("");
+
+    setError("");
+
+    closeContactForm();
+
+    try {
+
+      const session = await resetSession();
+
+      setBusiness(session.business);
+
+    } catch (error) {
+
+      // The old session is already forgotten: the
+      // next question opens a new one, or shows
+      // its own error.
+      console.error(error);
+
+    } finally {
+
+      sendingRef.current = false;
+
+      setResetting(false);
+
+    }
+
   }
-
-  setMessages([
-    createWelcomeMessage(
-      business.business_name
-    ),
-  ]);
-
-  setInput("");
-
-  setError("");
-
-  // Reset the contact form
-  closeContactForm();
-
-}
 
 
 
@@ -442,7 +510,11 @@ function resetChat() {
 
         onReset={resetChat}
 
-        busy={busy || !online || Boolean(contactMode)}
+        businessName={business?.business_name}
+
+        busy={
+          busy || resetting || !online || Boolean(contactMode)
+        }
 
         theme={theme}
 
@@ -466,7 +538,7 @@ function resetChat() {
             <div>
 
               <span className="section-eyebrow">
-                INTELLIGENT CUSTOMER ENGAGEMENT
+                AI ASSISTANT
               </span>
 
               <h2>
@@ -511,6 +583,12 @@ function resetChat() {
               <ChatMessage
                 key={message.id}
                 message={message}
+                assistantName={
+                  business
+                    ? `${business.business_name} assistant`
+                    : undefined
+                }
+                businessName={business?.business_name}
                 onRequestHuman={
                   online && !busy && !contactMode
                     ? () => openContactForm("ticket")
@@ -540,8 +618,7 @@ function resetChat() {
                   className="spinner"
                 />
 
-                CoreStore AI is preparing
-                a response...
+                Preparing an answer...
 
               </div>
 
@@ -572,7 +649,7 @@ function resetChat() {
                   }
                 >
 
-                  Retry connection
+                  Try again
 
                 </button>
 
@@ -600,7 +677,7 @@ function resetChat() {
           <button
             key={question}
             type="button"
-            disabled={busy}
+            disabled={busy || resetting}
             onClick={() => handleSend(question)}
           >
             {question}
@@ -637,7 +714,7 @@ function resetChat() {
         <button
           type="button"
           className="contact-secondary"
-          disabled={!online || busy}
+          disabled={!online || busy || resetting}
           onClick={() => openContactForm("lead")}
         >
           Request consultation
@@ -646,7 +723,7 @@ function resetChat() {
         <button
           type="button"
           className="contact-secondary"
-          disabled={!online || busy}
+          disabled={!online || busy || resetting}
           onClick={() => openContactForm("ticket")}
         >
           Request human assistance
@@ -662,7 +739,8 @@ function resetChat() {
         onChange={setInput}
         onSubmit={() => handleSend()}
         busy={busy}
-        disabled={!online || initializing}
+        disabled={!online || initializing || resetting}
+        inputRef={inputRef}
       />
 
     </>

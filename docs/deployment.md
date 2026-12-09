@@ -17,7 +17,7 @@ A domain registered at a registrar such as GoDaddy is the *address*. It still ne
 
 ### Choosing a host
 
-Any platform that offers these works: a web service, a background worker, a static site, managed HTTPS, and settings held as secrets. Render, Railway and Fly.io all do. The recommendation is **Render**, because it has a separate "background worker" type for `worker.py` and static sites with rewrite rules, and deploys from the GitHub repository. Check current prices before choosing: they are not recorded here.
+Any platform that offers these works: a web service, a background worker, a static site, managed HTTPS, and settings held as secrets. Render, Railway and Fly.io all do. The recommendation for the pilot is **Render**, because it has a separate "background worker" type for `worker.py` and static sites with rewrite rules, and deploys from the GitHub repository. **AWS** is the option for later, when more control or scale is needed: see section 10. Nothing in the code is tied to either host. Check current prices before choosing: they are not recorded here.
 
 ## 2. Two environments
 
@@ -38,7 +38,7 @@ Never copy a production secret into a `.env` file on a laptop, and never put any
 1. Create a new Supabase project.
 2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `014`.
 3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on.
-4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses.
+4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses. Invitation links and password reset links both return there; a link to any other address is refused by Supabase.
 5. Create the first owner's account under **Authentication → Users**, then link it to the business with the SQL in the README. Everyone else is invited from the Team tab.
 6. Check which backups your Supabase plan includes, and how far back they go. See the runbooks for the restore drill.
 
@@ -121,7 +121,7 @@ On the static host:
 
 1. Verify the sending domain in Resend and add its DNS records where the domain is registered.
 2. In Resend, add a webhook to `https://<api address>/api/v1/webhooks/resend` and put its signing secret in `RESEND_WEBHOOK_SECRET`.
-3. In Supabase, **Authentication → Emails**, review the "Invite user" template. For more than a few invitations an hour, set up custom SMTP there (Resend offers one).
+3. In Supabase, **Authentication → Emails**, review the "Invite user" and "Reset password" templates. Supabase's built-in sender allows only a few emails an hour across the whole project, so set up custom SMTP there (Resend offers one) before real users rely on invitations or password resets.
 
 ## 8. After the first deploy
 
@@ -139,3 +139,108 @@ On the static host:
 - **`frame-ancestors`.** The widget page does not yet tell browsers which websites may frame it. The API already refuses sessions from websites a business has not allowed.
 - **Monitoring.** The API writes one log line per request and warnings for limits, the AI allowance and failed sends. Nothing watches those logs yet: set up the host's log alerts (runbooks, section 6).
 - **Multi-factor sign-in for owners.** Recommended by the specification before a wider release. It is switched on in Supabase.
+
+
+## 10. Hosting on AWS
+
+The same three parts on AWS, for when the deployment outgrows Render or a customer requires AWS. Sections 2, 3, 4, 7 and 8 apply unchanged. This replaces sections 5 and 6. Like the rest of this document, it has not yet been run against a real account.
+
+| Part | On AWS |
+|---|---|
+| API | ECS on Fargate, behind an Application Load Balancer (ALB). Image in ECR |
+| Alert worker | A second ECS service from the same image, command `python worker.py`, one task |
+| Frontend | A private S3 bucket behind CloudFront |
+| HTTPS | ACM certificates: one for the ALB in its own region, one for CloudFront in **us-east-1** |
+| Settings | Secrets Manager or SSM Parameter Store, referenced from the task definitions |
+| Logs and alarms | CloudWatch |
+| DNS | CNAME records at the registrar (GoDaddy). Route 53 is optional |
+
+Email stays on Resend. Moving it to SES would need code changes (alerts, invitations and the delivery webhook).
+
+### 10.1 Network
+
+- One VPC with public subnets in at least two availability zones (the ALB needs two).
+- For the pilot, run the tasks in the public subnets with a public IP and a security group that accepts traffic **only from the ALB's security group**. This avoids a NAT gateway, which has a noticeable fixed monthly cost. Move the tasks to private subnets (with a NAT gateway or VPC endpoints) when you need them hidden from the internet entirely.
+- The backend talks to Supabase, OpenAI and Resend over HTTPS only, so the tasks need outbound internet access and nothing else.
+
+### 10.2 The image
+
+```bash
+cd backend
+docker build --platform linux/amd64 -t corestore-api .
+```
+
+`--platform linux/amd64` matters when building on an Apple-silicon Mac: Fargate runs x86 by default. (Or set the task's runtime platform to ARM64 and build for `linux/arm64`.) Push the image to an ECR repository.
+
+### 10.3 Settings
+
+Put each setting from section 4 in Secrets Manager or Parameter Store and list it under `secrets` in both task definitions. The task **execution** role needs permission to read them. Plain values such as `CORESTORE_ENV=production` can go under `environment`.
+
+- `CORESTORE_TRUSTED_PROXIES=1` when the ALB is the only proxy in front of the API: it adds exactly one entry to `X-Forwarded-For`. Use `2` if you later put CloudFront in front of the API as well.
+- `CORESTORE_ADMIN_TOKEN` must not appear anywhere.
+
+### 10.4 The API service
+
+- Task definition: the image, container port `8000` (the Dockerfile's default `PORT`), CPU 0.5 vCPU / 1 GB memory is a reasonable start, logs to CloudWatch with the `awslogs` driver.
+- Target group: type IP, port 8000, health check path **`/ready`**.
+- ALB listeners: 443 with the ACM certificate forwarding to the target group, and 80 redirecting to 443. The ALB sets `X-Forwarded-Proto`, which the API checks in production.
+- The ALB's idle timeout (default 60 seconds) is longer than the AI request timeout (30 seconds), so it can stay as it is.
+- Turn on ECS Exec for the service, so you can run `python config_check.py` inside a running task. A failed check also shows in CloudWatch as `MUST FIX` lines, and the task stops.
+
+### 10.5 The worker service
+
+- Same image and settings, command override `["python", "worker.py"]`, no load balancer, desired count **1**.
+- During a deploy ECS normally starts the new task before stopping the old one, so two workers overlap for a moment. That is safe: jobs are claimed with leases, so an alert is not sent twice. To keep strictly one, set the service's minimum healthy percent to `0` and maximum percent to `100`.
+
+### 10.6 The frontend
+
+1. Build as in section 6 (the three `VITE_` settings and `npm run check:bundle`).
+2. Upload `frontend/dist/` to a private S3 bucket. CloudFront reads it through Origin Access Control; do not turn on S3 website hosting.
+3. CloudFront distribution: default root object `index.html`, your `app.` address as an alternate domain name, the us-east-1 certificate, viewer protocol "Redirect HTTP to HTTPS".
+4. Add a CloudFront Function on **viewer request** so `/admin` and `/privacy` are served from `index.html` (a rewrite, not a redirect):
+
+   ```js
+   function handler(event) {
+     var request = event.request;
+     var path = request.uri.replace(/\/+$/, "");
+     if (path === "/admin" || path === "/privacy") {
+       request.uri = "/index.html";
+     }
+     return request;
+   }
+   ```
+
+5. Caching: files under `assets/` have hashed names and can be cached for a long time. `index.html`, `widget.html` and `widget.js` keep the same names, so give them a short cache time or invalidate them on every deploy.
+6. **Do not attach a response-headers policy that sends `X-Frame-Options`**, including AWS's managed "SecurityHeadersPolicy". The widget is shown inside a frame on each business's website and would stop working.
+
+### 10.7 DNS and certificates
+
+- Request both ACM certificates and add their validation CNAME records at GoDaddy.
+- Then add `api` → the ALB's DNS name and `app` → the CloudFront domain (`dxxxx.cloudfront.net`), both as CNAME records.
+- Supabase's site address and redirect address (section 3) use the `app.` address, as on any host.
+
+### 10.8 Deploying changes
+
+Nothing deploys on its own, unlike Render. Add a GitHub Actions job that runs after the CI workflow passes on `main`:
+
+- Sign in to AWS through GitHub's OIDC provider and a role limited to this deployment. Do not store AWS access keys in GitHub.
+- Backend: build the image, push it to ECR, register a new task definition revision and update both services.
+- Frontend: build, run `check:bundle`, sync `dist/` to the bucket, and invalidate `/index.html`, `/widget.html` and `/widget.js`.
+
+### 10.9 Monitoring
+
+Set CloudWatch alarms for:
+
+- ALB 5xx responses and unhealthy targets.
+- The worker service having no running task.
+- Log metric filters for the warnings listed in the runbooks (section 6): rate limits, the AI allowance and failed sends.
+
+Optionally add AWS WAF to the ALB with a rate-based rule, as a first line of defence in front of the application's own limits.
+
+### 10.10 Scaling
+
+- **API:** add tasks freely (ECS service auto scaling on CPU or request count). Rate limits and the AI allowance are shared through the database, so several tasks behave as one.
+- **Worker:** keep one.
+- **Database:** the backend reaches Supabase through its HTTPS API, not direct Postgres connections, so more API tasks do not use up database connections. The limit to watch is the Supabase plan's capacity.
+- **Cost:** the ALB, and a NAT gateway if you add one, cost money even when idle. Check current AWS prices before choosing a size.
+

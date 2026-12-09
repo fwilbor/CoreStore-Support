@@ -47,6 +47,8 @@ import PrivacySettings from "./PrivacySettings";
 
 import TeamSettings from "./TeamSettings";
 
+import PasswordResetRequest from "./PasswordResetRequest";
+
 import KnowledgeGaps from "./KnowledgeGaps";
 
 import {
@@ -228,9 +230,10 @@ const MIN_PASSWORD = 8;
 
 
 // ==========================================
-// ARRIVING FROM AN INVITATION EMAIL (v0.7 step 7)
+// ARRIVING FROM AN EMAILED LINK (v0.7 step 7)
 // ==========================================
-// The link in the email ends at this page with a
+// An invitation (type "invite") or a password
+// reset (type "recovery") ends at this page with a
 // one-time sign-in after the "#". It is read once,
 // when the page loads, and taken out of the address
 // bar straight away so it is not left in the
@@ -259,23 +262,37 @@ function readArrivalLink() {
     window.location.pathname + window.location.search
   );
 
+  const type = params.get("type");
+
   if (
     problem ||
     !refreshToken ||
-    !["invite", "recovery"].includes(params.get("type"))
+    !["invite", "recovery"].includes(type)
   ) {
-    return { problem: true };
+    return { problem: true, type };
   }
 
-  return { accessToken, refreshToken };
+  return { accessToken, refreshToken, type };
 
 }
 
 const arrivalLink = readArrivalLink();
 
+// The link came from "Forgot password?" rather
+// than an invitation.
+const arrivedToReset = arrivalLink?.type === "recovery";
+
+// Supabase's own "expired" redirects do not say
+// which kind of link it was, so then both are named.
 const LINK_EXPIRED =
   "This link has expired or has already been used. " +
-  "Ask the business owner to send the invitation again.";
+  (arrivedToReset
+    ? "Choose \"Forgot password?\" below to get a new one."
+    : arrivalLink?.type === "invite"
+      ? "Ask the business owner to send the invitation again."
+      : "For a password reset, choose \"Forgot password?\" " +
+        "below to get a new link. For an invitation, ask the " +
+        "business owner to send it again.");
 
 
 // ==========================================
@@ -525,6 +542,10 @@ export default function AdminDashboard() {
   );
 
   const [newPassword, setNewPassword] = useState("");
+
+  // Showing the "Forgot password?" form instead of
+  // sign-in.
+  const [forgotPassword, setForgotPassword] = useState(false);
 
   const [repeatPassword, setRepeatPassword] = useState("");
 
@@ -2082,6 +2103,10 @@ export default function AdminDashboard() {
 
     setWelcome(null);
 
+    if (arrivedToReset) {
+      setSuccess("Your new password is saved.");
+    }
+
     sessionReadyRef.current = true;
 
     loadRecords();
@@ -3463,7 +3488,11 @@ export default function AdminDashboard() {
 
             <KeyRound size={36} />
 
-            <h2>Choose a password</h2>
+            <h2>
+              {arrivedToReset
+                ? "Choose a new password"
+                : "Choose a password"}
+            </h2>
 
             {welcome === "checking" ? (
 
@@ -3474,9 +3503,12 @@ export default function AdminDashboard() {
               <>
 
                 <p>
-                  Welcome. Choose a password for your
-                  CoreStore account. You will use it with
-                  your email address to sign in from now on.
+                  {arrivedToReset
+                    ? "Choose a new password for your CoreStore " +
+                      "account. Your old password will stop working."
+                    : "Welcome. Choose a password for your " +
+                      "CoreStore account. You will use it with " +
+                      "your email address to sign in from now on."}
                 </p>
 
                 <label>
@@ -3527,6 +3559,17 @@ export default function AdminDashboard() {
             )}
 
           </form>
+
+        </section>
+
+      ) : !authorized && forgotPassword ? (
+
+        <section className="admin-login">
+
+          <PasswordResetRequest
+            initialEmail={email}
+            onBack={() => setForgotPassword(false)}
+          />
 
         </section>
 
@@ -3636,6 +3679,22 @@ export default function AdminDashboard() {
                   />
 
                 </label>
+
+                {authConfigured && (
+
+                  <button
+                    type="button"
+                    className="admin-text-button"
+                    onClick={() => {
+                      setError("");
+                      setForgotPassword(true);
+                    }}
+                    disabled={busy}
+                  >
+                    Forgot password?
+                  </button>
+
+                )}
 
               </>
 

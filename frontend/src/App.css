@@ -452,17 +452,9 @@
   margin-top: 12px;
 }
 
-.message-sources summary {
-  cursor: pointer;
-}
-
-.message-sources summary svg {
+.message-sources svg {
   vertical-align: middle;
   margin-right: 6px;
-}
-
-.message-sources p {
-  margin-top: 7px;
 }
 
 
@@ -796,6 +788,27 @@
   resize: vertical;
 }
 
+/* The heading receives focus when the form opens,
+   only so screen readers start there. */
+.contact-form-panel h3:focus {
+  outline: none;
+}
+
+.contact-form-panel [aria-invalid="true"] {
+  border-color: #cc4545;
+}
+
+.contact-form-panel .field-error,
+.contact-form-panel .form-error {
+  color: #f2a5a5;
+  font-size: 12px;
+}
+
+[data-theme="light"] .contact-form-panel .field-error,
+[data-theme="light"] .contact-form-panel .form-error {
+  color: #922727;
+}
+
 .contact-form-panel .consent-label {
   flex-direction: row;
   align-items: flex-start;
@@ -974,6 +987,37 @@
 .admin-login-form h2 {
   font-size: 25px;
   letter-spacing: -0.5px;
+}
+
+/* Receives focus only so screen readers start here. */
+.admin-login-form h2:focus {
+  outline: none;
+}
+
+.admin-login-form .form-error {
+  color: #f2a5a5;
+}
+
+[data-theme="light"] .admin-login-form .form-error {
+  color: #922727;
+}
+
+.admin-text-button {
+  align-self: flex-start;
+  margin-top: -10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.admin-text-button:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .admin-login-form p {

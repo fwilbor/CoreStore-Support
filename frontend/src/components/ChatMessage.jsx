@@ -15,7 +15,10 @@ export default function ChatMessage({
   onRequestCallback,
   // Shown above each answer. The website widget
   // passes the business's own name.
-  assistantName = "CoreStore AI Assistant",
+  assistantName = "AI assistant",
+  // Named in the note that an answer came from the
+  // business's own information.
+  businessName,
 }) {
 
   const isUser = message.role === "user";
@@ -120,24 +123,25 @@ export default function ChatMessage({
 
         )}
 
+        {/* Which articles were used is for staff, so
+            customers see how many instead of their
+            internal codes. */}
         {!isUser &&
           message.sources?.length > 0 && (
 
-          <details className="message-sources">
+          <p className="message-sources">
 
-            <summary>
+            <BookOpen size={14} aria-hidden="true" />
 
-              <BookOpen size={14} />
+            Based on {message.sources.length}{" "}
+            {message.sources.length === 1 ? "article" : "articles"}
+            {" "}from{" "}
+            {businessName
+              ? `${businessName}'s`
+              : "the business's"}{" "}
+            own information.
 
-              Knowledge references
-
-            </summary>
-
-            <p>
-              {message.sources.join(", ")}
-            </p>
-
-          </details>
+          </p>
 
         )}
 

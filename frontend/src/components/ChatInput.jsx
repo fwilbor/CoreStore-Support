@@ -11,6 +11,9 @@ export default function ChatInput({
   onSubmit,
   busy,
   disabled,
+  // Lets the page return focus here after a form
+  // closes or a new chat starts.
+  inputRef,
 }) {
 
   function handleSubmit(event) {
@@ -45,6 +48,7 @@ export default function ChatInput({
         <input
 
           id="customer-question"
+          ref={inputRef}
           type="text"
           value={value}
           maxLength={2000}

@@ -2,8 +2,9 @@
 
 The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
 
-**Date of this record:** 2026-12-03
-**Automated result:** 780 backend tests pass (`python -m pytest -q`), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Date of this record:** 2026-12-07 (first written 2026-12-03)
+**Automated result:** 780 backend tests pass (`python -m pytest -q`, re-run 2026-12-07), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Database:** migrations 001–014 have been applied to the development Supabase project. The production project does not exist yet.
 
 **How to read the columns**
 
@@ -36,11 +37,11 @@ No test has yet been run against the production services. The pilot should not s
 | AT-19 | Only published knowledge is used; a change takes effect | `test_knowledge_workflow.py`, DB | Step 6 | Publish and ask the real model |
 | AT-20 | A recorded gap has personal details removed, and never blocks the answer | `test_knowledge_workflow.py` | | |
 | AT-21 | Rate and spend caps: 429 or a safe answer, and no further paid AI request | `test_release_gates.py`, `test_safeguards.py`, DB | | Set a small allowance on the real deployment and reach it; run two API processes and confirm they share a limit |
-| AT-22 | Transcript unticked means none is kept | `test_public_sessions.py`, DB | | |
+| AT-22 | Transcript unticked means none is kept | `test_public_sessions.py`, DB | 2026-12-06: "New chat" opens a new server session, so cleared messages can no longer be attached to a support request | |
 | AT-23 | A deletion request deletes the right customer only, and cancels unsent alerts | `test_team_privacy.py`, DB | Step 7 | |
-| AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px | A real phone, and a screen reader |
+| AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px. 2026-12-06: focus moves into the contact form, to its confirmation and back to the question box (customer page and widget); rejected fields are marked and their reasons tied to them | A real phone, and a screen reader |
 | AT-25 | Metrics: right denominators, timezones, missing values, currency | `test_command_center.py`, DB | Step 5 | |
-| AT-26 | An outage gives a clear error, never a false success, and recovers | `test_release_gates.py` (database down and back, AI provider down and back), `test_alerts.py` (email provider), `test_public_sessions.py` (a save that fails answers 503) | | Pause the real database briefly and watch the customer page and `/ready` |
+| AT-26 | An outage gives a clear error, never a false success, and recovers | `test_release_gates.py` (database down and back, AI provider down and back), `test_alerts.py` (email provider), `test_public_sessions.py` (a save that fails answers 503) | 2026-12-06: customers see plain wording ("We can't connect right now"), not technical messages | Pause the real database briefly and watch the customer page and `/ready` |
 | AT-27 | Production: https, restricted websites, no development token, no secret in the bundle | `test_release_gates.py` (including the older public routes closed in production), `frontend/scripts/check-bundle.mjs` | | Section 8 of `docs/deployment.md` on the real host |
 | AT-28 | A backup can be restored within the targets | `test_database_security.py` runs `restore_drill.py` between two throwaway databases | | **Run the drill against the production database** and record it in `docs/runbooks.md` |
 
@@ -53,9 +54,27 @@ No test has yet been run against the production services. The pilot should not s
 | AT-27 | Passes in tests. To confirm on the real host |
 | AT-28 | The drill is proven on throwaway databases. **Not yet run against production** |
 
+## Checked since the first record
+
+Both were driven in headless Chrome on 2026-12-06. They are not repeated automatically: the frontend has no automated tests yet.
+
+| Change | What was checked | Result |
+|---|---|---|
+| Customer experience fixes (see `CHANGELOG.md`) | Business name in header and tab; source count instead of codes; "New chat" opens a new session and the next message uses it; conversation-limit message; focus into the contact form, its confirmation and back; a server-rejected email marked on its field and cleared on edit; receipt wording and short reference. Chat answers and the saved ticket were stand-ins | 17 of 17 pass |
+| "Forgot password?" on the dashboard sign-in | Form opens with focus on its heading; Supabase asked for a reset email with the link returning to `/admin`; the same message whether or not an account exists; "too many requests" explained; a reset link opens "Choose a new password" and is removed from the address bar; an expired link explains how to get a new one. Supabase was a stand-in | 14 of 14 pass |
+
 ## Not covered by any test
 
 - Accessibility beyond the 320px and keyboard checks: no screen-reader pass has been done (WCAG 2.2 AA is a design target, not a claim).
 - Response-time targets (specification section 12): no load test has been run.
-- The invitation email, its link and the choose-a-password step against real Supabase Auth.
+- The invitation email, the password reset email, their links and the choose-a-password step against real Supabase Auth. Needs custom SMTP in Supabase first (`docs/deployment.md` section 7).
 - CI itself: the workflow has not yet run on GitHub.
+- The frontend has no automated tests: the browser checks above were one-off runs.
+
+## Recommended in the specification, not built
+
+These are "should" items, not release gates for a controlled pilot.
+
+- Multi-factor sign-in for owners (SEC-01), recommended before broad release.
+- A per-business `frame-ancestors` rule for the widget page (section 10). The API already refuses sessions from websites a business has not allowed.
+- The load test for the section 12 response-time targets, and a screen-reader pass (listed above).

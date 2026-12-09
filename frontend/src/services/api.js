@@ -71,6 +71,12 @@ async function send(endpoint, options = {}) {
 
       error.code = body?.error?.code;
 
+      // Which fields were not accepted, for
+      // VALIDATION_ERROR: [{field, message}].
+      if (Array.isArray(body?.error?.details)) {
+        error.details = body.error.details;
+      }
+
       if (typeof body?.detail === "string") {
         error.detail = body.detail;
       }
@@ -178,6 +184,21 @@ export async function startSession(signal) {
   sessionToken = session.session_token;
 
   return session;
+
+}
+
+
+// Start over: the next messages go to a new
+// session, so the assistant no longer remembers the
+// earlier conversation and it is not attached to a
+// support request. The old session ends on its own
+// after 30 minutes without a message.
+
+export async function resetSession(signal) {
+
+  sessionToken = null;
+
+  return startSession(signal);
 
 }
 

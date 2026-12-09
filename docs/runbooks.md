@@ -128,6 +128,8 @@ It takes a backup, restores it into a throwaway database on your machine, checks
 
 **A secret was committed to the repository.** Rotate it now: removing the commit is not enough, because it stays in the history and in every copy. CI's secret scan fails the build when it finds one.
 
+**Someone can't sign in.** They choose "Forgot password?" on the sign-in page and follow the emailed link. If no email arrives: check that custom SMTP is set up in Supabase (the built-in sender allows only a few emails an hour), that `https://<dashboard address>/admin` is in the redirect addresses, and that they are using the address their account was created with. As a last resort, an owner can send a reset from **Authentication → Users** in Supabase.
+
 **A staff account was taken over.** In the Team tab, remove the member (their access ends at once). In Supabase, reset the password or delete the user. Read the activity log in the Privacy tab for what the account did.
 
 ## 8. Privacy requests and incidents

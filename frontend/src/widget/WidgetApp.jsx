@@ -125,6 +125,12 @@ export default function WidgetApp() {
 
   const sendingRef = useRef(false);
 
+  const inputRef = useRef(null);
+
+  // Set when the contact form closes, so focus goes
+  // back to the question box.
+  const restoreFocusRef = useRef(false);
+
   const sessionRef = useRef("idle");
 
   const wasOpen = useRef(false);
@@ -205,6 +211,19 @@ export default function WidgetApp() {
     notifyParent("close");
 
   }
+
+
+  useEffect(() => {
+
+    if (!contactMode && restoreFocusRef.current) {
+
+      restoreFocusRef.current = false;
+
+      inputRef.current?.focus();
+
+    }
+
+  }, [contactMode]);
 
 
   // ========================================
@@ -374,6 +393,8 @@ export default function WidgetApp() {
 
   function closeContactForm() {
 
+    restoreFocusRef.current = true;
+
     setContactMode(null);
 
     setContactProposal(null);
@@ -470,6 +491,7 @@ export default function WidgetApp() {
               key={message.id}
               message={message}
               assistantName={`${name} assistant`}
+              businessName={name}
               onRequestHuman={
                 online && !busy && !contactMode
                   ? () => openContactForm("ticket")
@@ -568,6 +590,7 @@ export default function WidgetApp() {
                 onSubmit={handleSend}
                 busy={busy}
                 disabled={!online}
+                inputRef={inputRef}
               />
 
             </>

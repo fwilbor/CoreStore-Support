@@ -9,6 +9,9 @@ import BrandLogo from "./BrandLogo";
 
 
 export default function Header({
+  // The business this support page is for. Empty
+  // while the page is connecting.
+  businessName,
   online,
   onReset,
   busy,
@@ -27,14 +30,13 @@ export default function Header({
         <div className="brand-copy">
 
           <span className="brand-eyebrow">
-            CORESTORE AI
+            CUSTOMER SUPPORT
           </span>
 
-          <h1>CoreStore Support</h1>
+          <h1>{businessName || "Customer support"}</h1>
 
           <p>
-            The Core of Your Business,
-            Powered by AI.
+            Ask a question or reach the team.
           </p>
 
         </div>
@@ -54,8 +56,8 @@ export default function Header({
           />
 
           {online
-            ? "Service connected"
-            : "Service unavailable"}
+            ? "Assistant available"
+            : "Assistant unavailable"}
 
         </span>
 
