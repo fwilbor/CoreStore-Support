@@ -58,12 +58,14 @@ import intake
 import intake_service
 import rate_limit
 import sessions
+import widget_sightings
 
 from api_errors import ApiError
 from business_routes import log_knowledge_gap
 from business_schemas import CreationReceipt
 from origins import (
     EMBED_ORIGIN_HEADER,
+    clean_origin,
     embed_allowed_for,
     origin_allowed_for,
 )
@@ -405,10 +407,28 @@ def check_website(request: Request, tenant: Tenant) -> None:
 )
 def widget_config(
     request: Request,
+    background: BackgroundTasks,
     tenant: Tenant = Depends(get_public_tenant)
 ):
 
     check_website(request, tenant)
+
+    # The owner's "is it installed?" signal: noted
+    # after the reply, only for a listed website
+    # (migration 015).
+    embedded_in = clean_origin(
+        request.headers.get(EMBED_ORIGIN_HEADER)
+    )
+
+    if (
+        embedded_in in tenant.allowed_origins
+        and widget_sightings.worth_noting(
+            tenant.business_id, embedded_in
+        )
+    ):
+        background.add_task(
+            widget_sightings.note, tenant.business_id, embedded_in
+        )
 
     return WidgetConfigResponse(
         business_name=tenant.business["business_name"],

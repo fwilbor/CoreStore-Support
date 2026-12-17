@@ -2933,3 +2933,254 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+
+/* ==========================================
+   SETUP GUIDE (FR-17 onboarding)
+   ========================================== */
+
+.setup-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+
+.setup-guide-heading {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.setup-guide-heading > svg {
+  flex: none;
+  color: var(--accent);
+  margin-top: 3px;
+}
+
+.setup-guide-heading h2 {
+  font-size: 21px;
+  margin-bottom: 6px;
+}
+
+.setup-guide-heading p,
+.setup-step-body p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.setup-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.setup-progress progress {
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  border: none;
+  border-radius: 99px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.setup-progress progress::-webkit-progress-bar {
+  background: var(--surface-alt);
+  border-radius: 99px;
+}
+
+.setup-progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 99px;
+}
+
+.setup-progress progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 99px;
+}
+
+.setup-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+.setup-step {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.setup-step.current {
+  border-color: var(--accent);
+  background: var(--surface-alt);
+}
+
+.setup-step-icon {
+  flex: none;
+  color: var(--muted);
+  margin-top: 1px;
+}
+
+.setup-step.done .setup-step-icon {
+  color: #3fb979;
+}
+
+.setup-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.setup-step-body h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.setup-step.done:not(.current) h3 {
+  color: var(--muted);
+}
+
+.setup-optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.setup-step-body .setup-step-detail {
+  color: var(--text);
+}
+
+.setup-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.setup-step-actions .contact-action,
+.setup-step-actions .contact-secondary {
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.setup-step-actions .admin-text-button,
+.setup-guide-footer .admin-text-button,
+.setup-guide-hidden .admin-text-button {
+  align-self: center;
+  margin-top: 0;
+}
+
+.setup-guide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-guide-hidden .admin-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+
+/* ==========================================
+   WEBSITE WIDGET: INSTALL HELP
+   ========================================== */
+
+.admin-record .install-subheading {
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.install-platforms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.install-platform {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+
+.install-platform summary {
+  cursor: pointer;
+  padding: 11px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.install-platform[open] {
+  padding-bottom: 12px;
+}
+
+.install-platform ol,
+.install-checklist,
+.install-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-left: 20px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.install-platform .admin-form-note {
+  margin-top: 8px;
+}
+
+.install-tips code,
+.install-checklist code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.install-status-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+}
+
+.install-status {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.install-status svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.install-status[data-state="working"] svg {
+  color: #3fb979;
+}

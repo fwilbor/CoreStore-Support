@@ -1021,6 +1021,18 @@ class BusinessSettingsResponse(BaseModel):
     currency: str = "USD"
 
 
+class WidgetSightingResponse(BaseModel):
+    """A website the widget was seen on (migration 015)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    origin: str
+
+    first_seen_at: datetime
+
+    last_seen_at: datetime
+
+
 class BusinessSettingsUpdate(BaseModel):
 
     model_config = ConfigDict(

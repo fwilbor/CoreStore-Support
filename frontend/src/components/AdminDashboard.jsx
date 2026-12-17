@@ -49,6 +49,10 @@ import TeamSettings from "./TeamSettings";
 
 import PasswordResetRequest from "./PasswordResetRequest";
 
+import GettingStarted from "./GettingStarted";
+
+import { setupSteps } from "./setupSteps";
+
 import KnowledgeGaps from "./KnowledgeGaps";
 
 import {
@@ -81,6 +85,7 @@ import {
   getAlertSettings,
   updateAlertSettings,
   getInstallSettings,
+  getWidgetSightings,
   updateInstallSettings,
   getLeadsPage,
   getTicketsPage,
@@ -495,6 +500,14 @@ export default function AdminDashboard() {
   // null when they cannot be loaded.
   const [installSettings, setInstallSettings] = useState(null);
 
+  // Where the widget has been seen working. null =
+  // not known (before migration 015).
+  const [widgetSightings, setWidgetSightings] = useState(null);
+
+  // Set when the setup guide opens a tab:
+  // { section } names the part to scroll to.
+  const sectionRef = useRef(null);
+
   // Owner command center (v0.7 step 5)
 
   // Where the next page of each list starts.
@@ -743,6 +756,8 @@ export default function AdminDashboard() {
 
     setInstallSettings(null);
 
+    setWidgetSightings(null);
+
     setLeadCursor(null);
 
     setTicketCursor(null);
@@ -798,6 +813,49 @@ export default function AdminDashboard() {
   }
 
   const canEdit = EDITOR_ROLES.includes(profile?.role);
+
+
+  // The setup guide opens a tab, and can point at a
+  // part of it. That part is scrolled to and its
+  // heading focused, for keyboard and screen-reader
+  // users.
+
+  function goToSetupStep(tab, section) {
+
+    if (openLeadId) closeLead();
+
+    sectionRef.current = { section: section ?? null };
+
+    setActiveTab(tab);
+
+  }
+
+  useEffect(() => {
+
+    // Only after the guide changed the tab.
+    if (!sectionRef.current) return;
+
+    const { section } = sectionRef.current;
+
+    sectionRef.current = null;
+
+    const target = section
+      ? document.getElementById(section)
+      : document.querySelector(".admin-content h2");
+
+    if (!target) return;
+
+    const heading = section
+      ? target.querySelector("h3") ?? target
+      : target;
+
+    heading.setAttribute("tabindex", "-1");
+
+    heading.focus({ preventScroll: true });
+
+    target.scrollIntoView({ block: "start", behavior: "smooth" });
+
+  }, [activeTab]);
 
   const credentialsEntered =
     signInMethod === "token"
@@ -1106,6 +1164,19 @@ export default function AdminDashboard() {
         setInstallSettings(null);
 
         timezoneRef.current = null;
+
+      }
+
+      // Where the widget has been seen (migration 015).
+      try {
+
+        const seen = await getWidgetSightings(token, selectedId);
+
+        setWidgetSightings(Array.isArray(seen) ? seen : null);
+
+      } catch {
+
+        setWidgetSightings(null);
 
       }
 
@@ -3222,6 +3293,26 @@ export default function AdminDashboard() {
 
       <section className="admin-overview">
 
+        {canEdit && (
+
+          <GettingStarted
+            key={businessId}
+            businessId={businessId}
+            steps={setupSteps({
+              business: businessSettings,
+              documents,
+              install: installSettings,
+              alertSettings,
+              members,
+              invitations,
+              sightings: widgetSightings,
+              isOwner: profile?.role === "owner",
+            })}
+            onGo={goToSetupStep}
+          />
+
+        )}
+
         <h2>Business overview</h2>
 
         <p>
@@ -4092,6 +4183,7 @@ export default function AdminDashboard() {
 
               <InstallSettings
                 settings={installSettings}
+                sightings={widgetSightings}
                 canEdit={canEdit}
                 busy={busy}
                 onSave={saveInstallSettings}

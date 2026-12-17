@@ -15,6 +15,7 @@ import invitations  # noqa: F401
 import rate_limit
 import spend
 import tenant_service
+import widget_sightings
 
 
 DEFAULT_BUSINESS_ID = "11111111-1111-4111-8111-111111111111"
@@ -37,6 +38,8 @@ def isolated_tenants(monkeypatch):
     rate_limit.reset_all()
 
     spend.reset()
+
+    widget_sightings.forget_all()
 
     monkeypatch.delenv("CORESTORE_RATE_LIMIT_STORE", raising=False)
 
@@ -93,6 +96,8 @@ def isolated_tenants(monkeypatch):
         "spend.get_database", side_effect=blocked
     ), patch(
         "main.get_database", side_effect=blocked
+    ), patch(
+        "widget_sightings.get_database", side_effect=blocked
     ), patch(
         "notification_service.httpx.post",
         side_effect=AssertionError("Real email is forbidden in tests.")

@@ -3571,4 +3571,77 @@ select test.expect(
 rollback;
 
 
+
+-- =========================================
+-- WIDGET SIGHTINGS (migration 015)
+-- =========================================
+
+begin;
+update public.businesses
+set allowed_origins = array['https://shop-a.example']
+where id = '11111111-1111-4111-8111-111111111111';
+
+set local role service_role;
+
+select test.expect(
+    public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://shop-a.example'),
+    'the widget seen on a listed website is noted'
+);
+select test.expect(
+    not public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://not-listed.example'),
+    'a website the business has not listed is not noted'
+);
+select test.expect(
+    not public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://shop-a.example'),
+    'a second sighting within 10 minutes writes nothing'
+);
+update public.widget_sightings
+set first_seen_at = now() - interval '1 day', last_seen_at = now() - interval '1 hour';
+select test.expect(
+    public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://shop-a.example'),
+    'a sighting after 10 minutes is written'
+);
+select test.expect(
+    (select last_seen_at > now() - interval '1 minute'
+            and first_seen_at < now() - interval '23 hours'
+     from public.widget_sightings),
+    'a later sighting moves the last-seen time and keeps the first'
+);
+select test.expect(
+    (select count(*) = 1 from public.widget_sightings),
+    'only the listed website has a row'
+);
+reset role;
+
+-- Members of business A see it; agents too.
+select test.sign_in('aaaaaaaa-0000-4000-8000-000000000002');
+select test.expect(
+    (select count(*) = 1 from public.widget_sightings),
+    'an agent of the business sees where its widget was seen'
+);
+select test.expect(
+    test.denied($$insert into public.widget_sightings (business_id, origin)
+                  values ('11111111-1111-4111-8111-111111111111', 'https://fake.example')$$)
+    and test.denied($$select public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://shop-a.example')$$),
+    'a member cannot add sightings or call the function'
+);
+reset role;
+
+-- Another business's owner sees nothing.
+select test.sign_in('bbbbbbbb-0000-4000-8000-000000000001');
+select test.expect(
+    (select count(*) = 0 from public.widget_sightings),
+    'another business cannot see where this widget was seen'
+);
+reset role;
+
+set local role anon;
+select test.expect(
+    test.denied($$select * from public.widget_sightings$$)
+    and test.denied($$select public.record_widget_sighting('11111111-1111-4111-8111-111111111111', 'https://shop-a.example')$$),
+    'a visitor cannot read sightings or note one'
+);
+rollback;
+
+
 \echo ALL DATABASE SECURITY CHECKS PASSED

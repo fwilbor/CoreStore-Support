@@ -526,3 +526,173 @@ def test_settings_update_touches_only_the_signed_in_business():
     # Only what was sent, plus the change time. The
     # slug can never be changed here.
     assert set(database.data) == {"timezone", "updated_at"}
+
+
+# =========================================
+# IS THE WIDGET INSTALLED? (migration 015)
+# =========================================
+
+import widget_sightings  # noqa: E402
+
+
+@pytest.fixture
+def sightings():
+    """Records the sightings the routes ask to note."""
+
+    widget_sightings.forget_all()
+
+    noted = []
+
+    with patch(
+        "widget_sightings.note",
+        side_effect=lambda business, origin: noted.append((business, origin))
+    ):
+        yield noted
+
+    widget_sightings.forget_all()
+
+
+def test_widget_on_a_listed_website_is_noted_once_per_interval(
+    client, store, sightings
+):
+
+    headers = {"Origin": OWN_SITE, EMBED: GARAGE_SITE}
+
+    for _ in range(3):
+
+        response = client.get(
+            "/api/v1/public/city-garage/widget", headers=headers
+        )
+
+        assert response.status_code == 200
+
+    assert sightings == [(GARAGE_ID, GARAGE_SITE)]
+
+
+@pytest.mark.parametrize("headers", [
+    # Not in a frame: the dashboard preview, or the page itself.
+    {"Origin": OWN_SITE},
+    # The deployment's own page framing it.
+    {"Origin": OWN_SITE, EMBED: OWN_SITE},
+])
+def test_widget_not_on_a_listed_website_is_not_noted(
+    client, store, sightings, headers
+):
+
+    response = client.get(
+        "/api/v1/public/city-garage/widget", headers=headers
+    )
+
+    assert response.status_code == 200
+
+    assert sightings == []
+
+
+def test_business_without_a_list_is_not_noted(client, store, sightings):
+
+    response = client.get(
+        "/api/v1/public/corner-bakery/widget",
+        headers={"Origin": OWN_SITE, EMBED: "https://anywhere.example"}
+    )
+
+    assert response.status_code == 200
+
+    assert sightings == []
+
+
+def test_refused_website_is_not_noted(client, store, sightings):
+
+    response = client.get(
+        "/api/v1/public/city-garage/widget",
+        headers={"Origin": OWN_SITE, EMBED: "https://attacker.example"}
+    )
+
+    assert response.status_code == 403
+
+    assert sightings == []
+
+
+def test_a_failed_note_never_breaks_the_widget(client, store):
+
+    widget_sightings.forget_all()
+
+    with patch(
+        "widget_sightings.get_database",
+        side_effect=RuntimeError("database unavailable")
+    ):
+
+        response = client.get(
+            "/api/v1/public/city-garage/widget",
+            headers={"Origin": OWN_SITE, EMBED: GARAGE_SITE}
+        )
+
+    widget_sightings.forget_all()
+
+    assert response.status_code == 200
+
+
+def test_sighting_is_recorded_through_the_database_function():
+
+    calls = []
+
+    class Database:
+        def rpc(self, name, params):
+            calls.append((name, params))
+            return SimpleNamespace(execute=lambda: None)
+
+    with patch("widget_sightings.get_database", return_value=Database()):
+        widget_sightings.note("business-1", "https://shop.example")
+
+    assert calls == [(
+        "record_widget_sighting",
+        {"target_business": "business-1", "seen_origin": "https://shop.example"},
+    )]
+
+
+def test_widget_sightings_need_a_sign_in(admin):
+
+    test_client, _ = admin
+
+    assert test_client.get("/api/admin/widget-sightings").status_code == 401
+
+
+def test_any_member_reads_where_the_widget_was_seen(admin):
+
+    test_client, sign_in = admin
+
+    rows = [{
+        "origin": "https://citygarage.example",
+        "first_seen_at": "2026-12-01T10:00:00+00:00",
+        "last_seen_at": "2026-12-09T09:30:00+00:00",
+    }]
+
+    with patch(
+        "widget_sightings.list_sightings", return_value=rows
+    ) as listed:
+
+        response = test_client.get(
+            "/api/admin/widget-sightings", headers=sign_in("agent")
+        )
+
+    assert response.status_code == 200
+
+    assert response.json()[0]["origin"] == "https://citygarage.example"
+
+    # Only the signed-in business is asked for.
+    assert listed.call_args.args[1] == BUSINESS_ID
+
+
+def test_widget_sightings_unavailable_before_migration_015(admin):
+
+    test_client, sign_in = admin
+
+    with patch(
+        "widget_sightings.list_sightings",
+        side_effect=RuntimeError("relation does not exist")
+    ):
+
+        response = test_client.get(
+            "/api/admin/widget-sightings", headers=sign_in("owner")
+        )
+
+    assert response.status_code == 503

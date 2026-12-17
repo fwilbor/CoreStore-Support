@@ -1068,6 +1068,24 @@ export function updateAlertSettings(recipients, token, businessId) {
 // Public slug, allowed websites, widget colour and
 // greeting, timezone, working hours, service areas
 
+// Where the widget has been seen working on the
+// business's listed websites (migration 015).
+
+export function getWidgetSightings(token, businessId) {
+
+  return request("/api/admin/widget-sightings", {
+
+    method: "GET",
+
+    headers: adminHeaders(token, businessId),
+
+    signal: AbortSignal.timeout(15000),
+
+  });
+
+}
+
+
 export function getInstallSettings(token, businessId) {
 
   return request("/api/admin/settings", {

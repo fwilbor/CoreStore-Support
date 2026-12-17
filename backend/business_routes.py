@@ -23,6 +23,7 @@ from auth import (
 )
 
 from business_schemas import (
+    WidgetSightingResponse,
     CustomerErasureRequest,
     CustomerErasureResponse,
     PrivacySettingsResponse,
@@ -82,6 +83,7 @@ import invitations
 import notification_service
 
 import tenant_service
+import widget_sightings
 
 from knowledge_service import retrieve_knowledge
 from rate_limit import (
@@ -1768,6 +1770,33 @@ def change_business_settings(
     tenant_service.invalidate(context.business_id)
 
     return record
+
+
+# Where the widget has been seen working, for the
+# setup guide and the Website Widget tab. Any
+# member may read it. Needs migration 015.
+
+@router.get(
+    "/admin/widget-sightings",
+    response_model=list[WidgetSightingResponse]
+)
+def get_widget_sightings(
+    context: AdminContext = Depends(get_admin_context)
+):
+
+    try:
+
+        return widget_sightings.list_sightings(
+            context.db,
+            context.business_id
+        )
+
+    except Exception:
+
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load where the widget was seen."
+        )
 
 
 # =========================================

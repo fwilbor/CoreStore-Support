@@ -143,6 +143,11 @@ All notable development milestones for CoreStore Support are documented in this 
   - Changed: the customer page names the business in its header and browser tab, and plain wording replaces technical wording ("We can't connect right now", "Assistant available"). Answers say how many of the business's articles they used instead of showing internal codes such as KB001. Receipts show an 8-character reference instead of the full record ID.
   - Accessibility: focus moves to the contact form's heading when it opens, to the confirmation when it appears, and back to the question box when it closes (customer page and widget). Fields the server rejects are marked, with the reason under the field, tied to it for screen readers.
   - The support request confirmation says the team will reply to the customer's email address.
+  - New: guided onboarding (FR-17). A "Set up your assistant" guide at the top of the Overview for owners and administrators: profile, knowledge, hours and areas, try it, website address, install, alert recipients and (owners) team. Steps tick themselves off from the business's records; the rest can be marked done by hand, remembered in that browser. Each step opens the right tab and section.
+  - Changed: the Website Widget tab is laid out as four numbered steps, with where to paste the code in WordPress, Wix, Squarespace, Shopify, GoDaddy Website Builder, Webflow and other websites, how to check it works, and what to do if the button doesn't appear.
+  - New: "Is it on your website?" shows when the widget last loaded on each listed website (`GET /api/admin/widget-sightings`). Requires migration `015_widget_sightings.sql`; until it is run the rest works and the install step is ticked by hand.
+  - Changed: when a website is refused, `widget.js` prints a one-line explanation in the browser console.
+  - New document: `docs/owner-guide.md`, the getting-started guide for business owners.
   - New: "Forgot password?" on the dashboard sign-in. Supabase Auth emails a link back to `/admin`, where the person chooses a new password and is signed in. The same message is shown whether or not the address has an account. An expired link explains how to get a new one. Uses the existing redirect address; for real use, custom SMTP must be set up in Supabase (`docs/deployment.md` section 7).
 
 ### Proposed

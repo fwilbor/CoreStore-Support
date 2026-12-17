@@ -36,7 +36,7 @@ Never copy a production secret into a `.env` file on a laptop, and never put any
 ## 3. Set up the production database
 
 1. Create a new Supabase project.
-2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `014`.
+2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `015`.
 3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on.
 4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses. Invitation links and password reset links both return there; a link to any other address is refused by Supabase.
 5. Create the first owner's account under **Authentication → Users**, then link it to the business with the SQL in the README. Everyone else is invited from the Team tab.

@@ -444,6 +444,7 @@ Run the migrations once each, in order, in the Supabase SQL Editor. 001–006 ha
 | `012_knowledge_workflow.sql` | `knowledge_drafts` with its rules (any member writes, author or owner/admin discards); `publish_knowledge_draft()`; `knowledge_gaps` gains a question key, count, last-asked date and a link to the answering document; existing open gaps that ask the same question are folded into one; `record_knowledge_gap()`; retention counts a gap's age from when it was last asked |
 | `013_team_and_privacy.sql` | `business_invitations`, `privacy_requests` and `audit_logs` with their rules; owners may change and remove members; the last-owner guard; `accept_business_invitations()`, `record_privacy_request()`, `complete_privacy_request()`; `erase_customer_records()` now also removes conversations, cancels unsent alerts and refuses anyone but an owner or admin; triggers that write the activity log; the daily clean-up also removes handled requests and old log entries |
 | `014_release_gates.sql` | `rate_limit_counters` and `hit_rate_limits()`; `businesses.daily_ai_token_cap`; `ai_usage_daily` with `reserve_ai_request()` and `settle_ai_request()`; `purge_operational_records()`. Backend only |
+| `015_widget_sightings.sql` | `widget_sightings` (which listed website the widget last loaded on, and when) and `record_widget_sighting()`, which ignores websites the business has not listed. Members read their own business's rows; only the backend writes |
 | `009_alerts_and_tasks.sql` | `businesses.notification_emails` and `follow_up_hours`; `tasks` and `notifications`; triggers that create a task and an alert with every lead and ticket, set the due time from the lead's priority, and complete the task when the lead or ticket is worked; `follow_up_due_at()`, `claim_notifications()`, `complete_notification()`, `record_delivery_report()`, `retry_notification()` |
 | `007_public_sessions.sql` | `businesses.slug`, `active`, `timezone`, `allowed_origins`; `conversations` and `conversation_messages`; `conversation_id` on leads and tickets; `begin_chat_turn()`, `complete_chat_turn()` and `purge_expired_conversations()` |
 | `006_privacy_safeguards.sql` | `businesses.retention_days`, delete permission for owners and admins on leads, tickets and gaps, `erase_customer_records()` and `purge_expired_records()` |
@@ -551,7 +552,7 @@ Run from `backend/` with the virtual environment active:
 python -m pytest -q
 ```
 
-**Result: 780 passed.**
+**Result: 790 passed.**
 
 | File | Covers |
 |---|---|
@@ -650,7 +651,7 @@ python -m pytest -q
 
 ### Immediately (setup and checks)
 
-0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql`, `010_website_widget.sql`, `011_command_center.sql`, `012_knowledge_workflow.sql`, `013_team_and_privacy.sql` and `014_release_gates.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until 007 to 010 are run the customer workspace and the widget can't load a business from the database. Until 011 is run the Action Center, results, lead history and Won/Lost statuses don't work; the rest of the dashboard does.
+0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql`, `010_website_widget.sql`, `011_command_center.sql`, `012_knowledge_workflow.sql`, `013_team_and_privacy.sql`, `014_release_gates.sql` and `015_widget_sightings.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until 007 to 010 are run the customer workspace and the widget can't load a business from the database. Until 011 is run the Action Center, results, lead history and Won/Lost statuses don't work; the rest of the dashboard does.
 0. For invitations, in Supabase open **Authentication → URL Configuration** and add the dashboard's address ending in `/admin` (locally `http://localhost:5173/admin`) to the redirect addresses. Set `CORESTORE_DASHBOARD_URL` in `backend/.env` to the dashboard's address. Keep public sign-ups off and email confirmation on.
 0. Try the team: as an owner, invite an address you can read, open the emailed link, choose a password and check you arrive in the business with the right role. Change the role, then remove the member. Try to remove yourself as the only owner (refused).
 0. Try a deletion request: on the customer page choose "Ask us to delete your information", then approve it in the Privacy tab and check the lead is gone and the activity log shows it.

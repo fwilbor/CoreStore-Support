@@ -157,8 +157,17 @@
 
     } else if (message.type === "unavailable") {
 
-      // Not set up for this website: show nothing.
+      // Not set up for this website: show nothing,
+      // and tell whoever is installing it why.
       frame.style.display = "none";
+
+      console.warn(
+        "CoreStore widget: the assistant could not be shown on " +
+        window.location.origin + ". Check that this exact address " +
+        "is listed under \"Websites allowed to show the assistant\" " +
+        "in the Website Widget tab of your CoreStore dashboard. If " +
+        "it is, the service may be briefly unavailable."
+      );
 
     }
 

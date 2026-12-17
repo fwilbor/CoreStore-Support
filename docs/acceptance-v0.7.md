@@ -3,8 +3,8 @@
 The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
 
 **Date of this record:** 2026-12-07 (first written 2026-12-03)
-**Automated result:** 780 backend tests pass (`python -m pytest -q`, re-run 2026-12-07), including about 460 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
-**Database:** migrations 001–014 have been applied to the development Supabase project. The production project does not exist yet.
+**Automated result:** 790 backend tests pass (`python -m pytest -q`, re-run 2026-12-09), including about 470 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Database:** migrations 001–014 have been applied to the development Supabase project; **015 (2026-12-09) has not yet**. The production project does not exist yet.
 
 **How to read the columns**
 
@@ -39,7 +39,7 @@ No test has yet been run against the production services. The pilot should not s
 | AT-21 | Rate and spend caps: 429 or a safe answer, and no further paid AI request | `test_release_gates.py`, `test_safeguards.py`, DB | | Set a small allowance on the real deployment and reach it; run two API processes and confirm they share a limit |
 | AT-22 | Transcript unticked means none is kept | `test_public_sessions.py`, DB | 2026-12-06: "New chat" opens a new server session, so cleared messages can no longer be attached to a support request | |
 | AT-23 | A deletion request deletes the right customer only, and cancels unsent alerts | `test_team_privacy.py`, DB | Step 7 | |
-| AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px. 2026-12-06: focus moves into the contact form, to its confirmation and back to the question box (customer page and widget); rejected fields are marked and their reasons tied to them | A real phone, and a screen reader |
+| AT-24 | Widget: allowed websites, keyboard, focus, 320px | `test_widget.py` | Steps 4 and 7 at 320px. 2026-12-06: focus moves into the contact form, to its confirmation and back to the question box (customer page and widget); rejected fields are marked and their reasons tied to them | A real phone, and a screen reader. Install the widget on a real website built with one of the builders in the install instructions |
 | AT-25 | Metrics: right denominators, timezones, missing values, currency | `test_command_center.py`, DB | Step 5 | |
 | AT-26 | An outage gives a clear error, never a false success, and recovers | `test_release_gates.py` (database down and back, AI provider down and back), `test_alerts.py` (email provider), `test_public_sessions.py` (a save that fails answers 503) | 2026-12-06: customers see plain wording ("We can't connect right now"), not technical messages | Pause the real database briefly and watch the customer page and `/ready` |
 | AT-27 | Production: https, restricted websites, no development token, no secret in the bundle | `test_release_gates.py` (including the older public routes closed in production), `frontend/scripts/check-bundle.mjs` | | Section 8 of `docs/deployment.md` on the real host |
@@ -62,6 +62,17 @@ Both were driven in headless Chrome on 2026-12-06. They are not repeated automat
 |---|---|---|
 | Customer experience fixes (see `CHANGELOG.md`) | Business name in header and tab; source count instead of codes; "New chat" opens a new session and the next message uses it; conversation-limit message; focus into the contact form, its confirmation and back; a server-rejected email marked on its field and cleared on edit; receipt wording and short reference. Chat answers and the saved ticket were stand-ins | 17 of 17 pass |
 | "Forgot password?" on the dashboard sign-in | Form opens with focus on its heading; Supabase asked for a reset email with the link returning to `/admin`; the same message whether or not an account exists; "too many requests" explained; a reset link opens "Choose a new password" and is removed from the address bar; an expired link explains how to get a new one. Supabase was a stand-in | 14 of 14 pass |
+
+## Guided onboarding (FR-17, a P1 requirement built early)
+
+| What | Automated | Checked in a browser (2026-12-09) |
+|---|---|---|
+| Setup guide on the Overview | | 22 of 22, with stand-in records: steps tick off from the business's data; missing profile parts named; a manual step marked done is remembered per business; "Go to…" opens the right tab and focuses the right section; hide and show; finished state; agents don't see it; without migration 015 the install step can be marked by hand |
+| Website Widget tab as numbered steps, builder instructions, check and troubleshooting | | Included above |
+| "Is it on your website?" (migration 015) | `test_widget.py` (noted only for a listed website, at most once per 10 minutes, never breaks the widget; dashboard read by any member; 503 before 015), DB (only listed websites; members read, nobody else; nobody but the backend writes) | Included above |
+| The widget on another website | | On a stand-in website on a different address, against the local backend: appears, opens with the keyboard, fits at 1280px and 320px (full screen on a phone), closes with Escape. A refused website shows nothing and the browser console explains why |
+
+`docs/owner-guide.md` is the written version for business owners.
 
 ## Not covered by any test
 
