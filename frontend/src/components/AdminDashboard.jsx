@@ -3773,17 +3773,26 @@ export default function AdminDashboard() {
 
                 {authConfigured && (
 
-                  <button
-                    type="button"
-                    className="admin-text-button"
-                    onClick={() => {
-                      setError("");
-                      setForgotPassword(true);
-                    }}
-                    disabled={busy}
-                  >
-                    Forgot password?
-                  </button>
+                  <>
+
+                    <button
+                      type="button"
+                      className="admin-text-button"
+                      onClick={() => {
+                        setError("");
+                        setForgotPassword(true);
+                      }}
+                      disabled={busy}
+                    >
+                      Forgot password?
+                    </button>
+
+                    <p className="admin-signup-link">
+                      New to CoreStore?{" "}
+                      <a href="/signup">Create your account</a>
+                    </p>
+
+                  </>
 
                 )}
 
@@ -4214,7 +4223,7 @@ export default function AdminDashboard() {
 
       <footer className="admin-footer">
 
-        <a href="/">
+        <a href="/chat">
 
           <ArrowLeft size={16} />
 

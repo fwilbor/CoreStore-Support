@@ -82,11 +82,27 @@ def purge_operational_records() -> dict:
     return result.data
 
 
+def purge_abandoned_signups() -> int:
+    """
+    Businesses created from the sign-up page more
+    than 7 days ago that nobody claimed (migration
+    016). Returns how many were deleted.
+    """
+
+    return (
+        get_database()
+        .rpc("purge_abandoned_signups")
+        .execute()
+        .data
+    )
+
+
 CLEAN_UPS = {
     "customer records": "purge_expired_records",
     "conversations": "purge_expired_conversations",
     "request keys": "purge_expired_idempotency_keys",
     "limit counters and AI usage": "purge_operational_records",
+    "unclaimed sign-ups": "purge_abandoned_signups",
 }
 
 

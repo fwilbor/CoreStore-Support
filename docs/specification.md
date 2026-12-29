@@ -12,9 +12,10 @@ This document describes what CoreStore Support does today, as built. Planned wor
 
 CoreStore Support is an AI customer assistant for a small business, plus a dashboard where the business manages what the assistant captures.
 
-There are two parts:
+There are four pages:
 
-- **Customer workspace** (`/`): a customer chats with an AI assistant that answers from the business's own information. The customer can book a consultation (a lead) or ask for a person (a support ticket).
+- **Front page** (`/`): what CoreStore is, how it works, pricing and common questions, for business owners who are not yet customers. **Sign-up** (`/signup`) creates a business (section 2.14).
+- **Customer workspace** (`/chat`, `/chat?business=<slug>`): a customer chats with an AI assistant that answers from the business's own information. The customer can book a consultation (a lead) or ask for a person (a support ticket). Most customers meet it as the website widget (section 2.8) rather than this page.
 - **Business Operations Center** (`/admin`): the business signs in and works through leads, support tickets and questions the assistant couldn't answer.
 
 One deployment can serve several businesses. Each business has its own profile, knowledge base, leads, tickets and users, and sees only its own data. A customer request names its business (section 4); if it names none, it gets the default business set by `CORESTORE_BUSINESS_ID`.
@@ -192,6 +193,14 @@ Retrieval is weighted word matching, not vector search:
 - Light and dark themes, saved per browser.
 - Responsive on desktop and mobile.
 
+### 2.14 Front page and self-service sign-up (v0.7)
+
+- The front page (`/`) explains the product, shows the pilot prices (placeholders, kept in `frontend/src/content/landing.js`), answers common questions and leads to `/signup`. It needs no API.
+- `/signup` asks for the business's name, industry, the owner's email address and, optionally, its website. `POST /api/v1/public/signups` calls `sign_up_business()` (migration 016), which creates the business with a readable address (`sunny-side-roofing`, `sunny-side-roofing-2`, …), lists the website as an allowed origin, sets the owner's address as the alert recipient, marks the business `created_via = 'signup'`, and leaves a pending owner invitation with no inviter. Supabase Auth then emails the address (`invite_user_by_email`, as the Team tab does). Choosing a password at `/admin` accepts the invitation (`accept_business_invitations()`), so the person arrives as the owner with the setup guide waiting.
+- Signing up again with the same address, before the invitation is accepted or expires, returns the same business and sends the email again. The page's answer is the same whether or not the address already has an account; someone who has one is sent the notice from the Team flow and joins the new business at their next sign-in.
+- Safeguards: `CORESTORE_SIGNUP_LIMIT_PER_HOUR` per visitor (default 3), `CORESTORE_SIGNUP_LIMIT_PER_DAY` for the deployment (default 50), a hidden form field that form-filling programs complete (the request is then accepted and ignored), and `CORESTORE_SIGNUPS=off`, which closes the route (404). Sign-ups nobody claims within 7 days are deleted by the daily clean-up (`purge_abandoned_signups()`), unless a lead, ticket or knowledge gap refers to the business.
+- Supabase's built-in email sender allows only a few emails an hour, so custom SMTP must be set up there before the page is made public (`docs/deployment.md` section 7).
+
 ---
 
 ## 3. Business Operations Center
@@ -270,6 +279,7 @@ Base URL in development: `http://127.0.0.1:8000`. Interactive docs are at `/docs
 | GET | `/` | Public | App name and version |
 | GET | `/health` | Public | Status, version, business, document count |
 | GET | `/ready` | Public | `ready` (200) or `unavailable` (503): can the database be reached |
+| POST | `/api/v1/public/signups` | Public, rate limited | Create a business from the sign-up page (`business_name`, `industry`, `email`, optional `website`). `202 {"status":"received"}` whatever the address's history; `429` over the limit; `503 EMAIL_NOT_SENT` when the email could not go out (sign up again later); `404` when `CORESTORE_SIGNUPS=off` |
 | GET | `/api/business` | Public, development only | Public business profile. Closed in production (410) |
 | POST | `/api/chat` | Public, development only | Ask the assistant (`question`, optional `history`). Closed in production (410) |
 | POST | `/api/leads` | Public, development only | Create a lead. Closed in production (410) |
@@ -445,6 +455,7 @@ Run the migrations once each, in order, in the Supabase SQL Editor. 001–006 ha
 | `013_team_and_privacy.sql` | `business_invitations`, `privacy_requests` and `audit_logs` with their rules; owners may change and remove members; the last-owner guard; `accept_business_invitations()`, `record_privacy_request()`, `complete_privacy_request()`; `erase_customer_records()` now also removes conversations, cancels unsent alerts and refuses anyone but an owner or admin; triggers that write the activity log; the daily clean-up also removes handled requests and old log entries |
 | `014_release_gates.sql` | `rate_limit_counters` and `hit_rate_limits()`; `businesses.daily_ai_token_cap`; `ai_usage_daily` with `reserve_ai_request()` and `settle_ai_request()`; `purge_operational_records()`. Backend only |
 | `015_widget_sightings.sql` | `widget_sightings` (which listed website the widget last loaded on, and when) and `record_widget_sighting()`, which ignores websites the business has not listed. Members read their own business's rows; only the backend writes |
+| `016_self_service_signup.sql` | `businesses.created_via` (`manual` or `signup`); `sign_up_business()` creates a business and its owner invitation in one transaction, returning the same business for a repeated address; `purge_abandoned_signups()` deletes unclaimed sign-ups after 7 days. Both callable only by the backend |
 | `009_alerts_and_tasks.sql` | `businesses.notification_emails` and `follow_up_hours`; `tasks` and `notifications`; triggers that create a task and an alert with every lead and ticket, set the due time from the lead's priority, and complete the task when the lead or ticket is worked; `follow_up_due_at()`, `claim_notifications()`, `complete_notification()`, `record_delivery_report()`, `retry_notification()` |
 | `007_public_sessions.sql` | `businesses.slug`, `active`, `timezone`, `allowed_origins`; `conversations` and `conversation_messages`; `conversation_id` on leads and tickets; `begin_chat_turn()`, `complete_chat_turn()` and `purge_expired_conversations()` |
 | `006_privacy_safeguards.sql` | `businesses.retention_days`, delete permission for owners and admins on leads, tickets and gaps, `erase_customer_records()` and `purge_expired_records()` |
@@ -552,7 +563,7 @@ Run from `backend/` with the virtual environment active:
 python -m pytest -q
 ```
 
-**Result: 790 passed.**
+**Result: 827 passed.**
 
 | File | Covers |
 |---|---|
@@ -599,7 +610,8 @@ python -m pytest -q
 - **A business with no allowed websites can be embedded anywhere.** Add the business's website in the Website Widget tab before going live.
 - **The widget is English only**, and its position and size aren't adjustable beyond left or right.
 - **Focus can leave the open widget with Tab** and move on to the page behind it. Escape always closes it.
-- **No screens for onboarding.** New businesses and memberships are created with SQL.
+- **The sign-up email is Supabase's "Invite user" template**, so its wording says "invited" until the template is edited in Supabase (Authentication → Emails). If the person signs up, never follows the link, and signs up again after Supabase already created their account, the second email may not be sent (Supabase treats the address as existing); "Forgot password?" on the sign-in page gets them a working link. Neither has been tried against real Supabase Auth yet.
+- **Pricing on the front page is informational.** There is no billing: a sign-up creates an account without payment, and the pilot plan is agreed by hand.
 - **Knowledge history can't be viewed or restored** in the dashboard, although every version is kept.
 - **A new session starts on every page load.** The conversation isn't restored after a refresh, and if a session ends mid-chat the next message starts a new conversation without the earlier context.
 - **Shared rate limits use fixed windows.** A limit of 10 a minute can let up to 20 through across the moment one window ends and the next begins. Limits kept in memory (local development) don't have this.
@@ -651,7 +663,7 @@ python -m pytest -q
 
 ### Immediately (setup and checks)
 
-0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql`, `010_website_widget.sql`, `011_command_center.sql`, `012_knowledge_workflow.sql`, `013_team_and_privacy.sql`, `014_release_gates.sql` and `015_widget_sightings.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until 007 to 010 are run the customer workspace and the widget can't load a business from the database. Until 011 is run the Action Center, results, lead history and Won/Lost statuses don't work; the rest of the dashboard does.
+0. Run migrations `007_public_sessions.sql`, `008_intelligent_intake.sql`, `009_alerts_and_tasks.sql`, `010_website_widget.sql`, `011_command_center.sql`, `012_knowledge_workflow.sql`, `013_team_and_privacy.sql`, `014_release_gates.sql`, `015_widget_sightings.sql` and `016_self_service_signup.sql`, in that order, in the Supabase SQL Editor, then restart the backend. Until 007 to 010 are run the customer workspace and the widget can't load a business from the database. Until 011 is run the Action Center, results, lead history and Won/Lost statuses don't work; the rest of the dashboard does.
 0. For invitations, in Supabase open **Authentication → URL Configuration** and add the dashboard's address ending in `/admin` (locally `http://localhost:5173/admin`) to the redirect addresses. Set `CORESTORE_DASHBOARD_URL` in `backend/.env` to the dashboard's address. Keep public sign-ups off and email confirmation on.
 0. Try the team: as an owner, invite an address you can read, open the emailed link, choose a password and check you arrive in the business with the right role. Change the role, then remove the member. Try to remove yourself as the only owner (refused).
 0. Try a deletion request: on the customer page choose "Ask us to delete your information", then approve it in the Privacy tab and check the lead is gone and the activity log shows it.

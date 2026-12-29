@@ -21,11 +21,11 @@ The assistant never makes up prices, books appointments or promises anything on 
 
 You need:
 
-- Your CoreStore sign-in: an email invitation, or an email address and password from whoever set up your account.
+- A CoreStore account. Create one at **www.corestoreai.com/signup**: enter your business's name, your industry and your email address, and we email you a link to choose a password. (If someone on your team invited you instead, follow the link in their email.)
 - About an hour.
 - The ability to change your website, or the contact details of whoever looks after it.
 
-Sign in at your CoreStore address followed by `/admin`. If you forget your password, choose **Forgot password?** on the sign-in page.
+After that, sign in at **www.corestoreai.com/admin**. If you forget your password, choose **Forgot password?** on the sign-in page. Didn't get the sign-up email? Check your spam folder, then sign up again with the same address and we send it again.
 
 ---
 

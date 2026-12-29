@@ -3644,4 +3644,157 @@ select test.expect(
 rollback;
 
 
+-- =========================================
+-- SELF-SERVICE SIGN-UP (migration 016)
+-- =========================================
+
+begin;
+set local role service_role;
+
+select test.expect(
+    (select created and new_slug = 'sunny-side-roofing'
+     from public.sign_up_business(
+         '  Sunny   Side Roofing ', 'Home improvement',
+         'Owner@NewBiz.example', 'https://sunnyside.example')),
+    'a sign-up creates the business with a readable address'
+);
+select test.expect(
+    (select created_via = 'signup'
+            and name = 'Sunny Side Roofing'
+            and notification_emails = array['owner@newbiz.example']
+            and allowed_origins = array['https://sunnyside.example']
+     from public.businesses where slug = 'sunny-side-roofing'),
+    'the new business is marked as a sign-up, alerts go to the owner, its website is listed'
+);
+select test.expect(
+    (select count(*) = 1
+     from public.business_invitations i
+     join public.businesses b on b.id = i.business_id
+     where b.slug = 'sunny-side-roofing'
+       and i.email = 'owner@newbiz.example'
+       and i.role = 'owner'
+       and i.status = 'pending'
+       and i.invited_by is null),
+    'an owner invitation waits for the address, with nobody as the inviter'
+);
+select test.expect(
+    (select not created and new_slug = 'sunny-side-roofing'
+     from public.sign_up_business(
+         'Sunny Side Roofing Again', 'Home improvement',
+         'owner@newbiz.example')),
+    'the same address again gets the same business, not a second one'
+);
+select test.expect(
+    (select count(*) = 1 from public.businesses where created_via = 'signup'),
+    'a retry creates nothing'
+);
+select test.expect(
+    (select new_slug = 'sunny-side-roofing-2'
+     from public.sign_up_business(
+         'Sunny Side Roofing', 'Home improvement', 'other@newbiz.example')),
+    'the same name from someone else gets a numbered address'
+);
+select test.expect(
+    (select new_slug like 'business%'
+     from public.sign_up_business('!!!', 'Retail', 'symbols@newbiz.example')),
+    'a name with no letters gets a plain address'
+);
+select test.expect(
+    (select new_slug <> 'default'
+     from public.sign_up_business('Default', 'Retail', 'default@newbiz.example')),
+    'the deployment''s own address is never given out'
+);
+select test.expect(
+    (select count(*) = 4 from public.businesses where created_via = 'signup'),
+    'four sign-ups made four businesses'
+);
+select test.expect(
+    test.rejected($$select public.sign_up_business('Shop', 'Retail', 'not-an-address')$$, '23514')
+    and test.rejected($$select public.sign_up_business('S', 'Retail', 'short@newbiz.example')$$, '23514')
+    and test.rejected($$select public.sign_up_business('Shop', 'Retail', 'site@newbiz.example', 'javascript:alert(1)')$$, '23514'),
+    'a bad address, a one-letter name or a bad website is refused'
+);
+reset role;
+
+-- The owner confirms the address and signs in: the
+-- existing invitation flow makes them the owner.
+insert into auth.users (id, email)
+values ('dddddddd-0000-4000-8000-000000000001', 'owner@newbiz.example');
+select test.sign_in('dddddddd-0000-4000-8000-000000000001');
+select test.expect(
+    public.accept_business_invitations() = 1,
+    'signing in with the confirmed address accepts the sign-up invitation'
+);
+select test.expect(
+    (select count(*) = 1
+     from public.business_members m
+     join public.businesses b on b.id = m.business_id
+     where b.slug = 'sunny-side-roofing'
+       and m.user_id = 'dddddddd-0000-4000-8000-000000000001'
+       and m.role = 'owner'),
+    'the person who signed up is the owner of their business'
+);
+select test.expect(
+    test.denied($$select public.sign_up_business('Shop', 'Retail', 'member@newbiz.example')$$)
+    and test.denied($$select public.purge_abandoned_signups()$$),
+    'a signed-in user cannot sign up businesses or run the clean-up'
+);
+reset role;
+
+set local role anon;
+select test.expect(
+    test.denied($$select public.sign_up_business('Shop', 'Retail', 'anon@newbiz.example')$$)
+    and test.denied($$select public.purge_abandoned_signups()$$),
+    'a visitor cannot call either function directly'
+);
+reset role;
+rollback;
+
+-- The clean-up of sign-ups nobody claimed.
+begin;
+set local role service_role;
+select public.sign_up_business('Claimed Later', 'Retail', 'claimed@newbiz.example');
+select public.sign_up_business('Never Claimed', 'Retail', 'never@newbiz.example');
+select public.sign_up_business('Has A Lead', 'Retail', 'lead@newbiz.example');
+select public.sign_up_business('Still Fresh', 'Retail', 'fresh@newbiz.example');
+reset role;
+
+-- Three are old; their invitations ran out.
+update public.businesses
+set created_at = now() - interval '8 days'
+where slug in ('claimed-later', 'never-claimed', 'has-a-lead');
+update public.business_invitations
+set expires_at = now() - interval '1 day'
+where business_id in (
+    select id from public.businesses
+    where slug in ('claimed-later', 'never-claimed', 'has-a-lead')
+);
+-- One was claimed anyway (an owner joined by hand).
+insert into public.business_members (business_id, user_id, role)
+select id, 'cccccccc-0000-4000-8000-000000000001', 'owner'
+from public.businesses where slug = 'claimed-later';
+-- One got a lead through its public address.
+insert into public.leads (business_id, name, email, interest, consent)
+select id, 'A Customer', 'customer@example.com', 'A quote', true
+from public.businesses where slug = 'has-a-lead';
+
+set local role service_role;
+select test.expect(
+    public.purge_abandoned_signups() = 1,
+    'the clean-up deletes exactly one unclaimed sign-up'
+);
+select test.expect(
+    (select array_agg(slug order by slug)
+     from public.businesses where created_via = 'signup')
+    = array['claimed-later', 'has-a-lead', 'still-fresh'],
+    'the claimed one, the one with a lead and the fresh one are kept'
+);
+select test.expect(
+    (select count(*) = 2 from public.businesses where created_via = 'manual'),
+    'businesses set up by hand are never touched'
+);
+reset role;
+rollback;
+
+
 \echo ALL DATABASE SECURITY CHECKS PASSED

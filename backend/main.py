@@ -32,6 +32,7 @@ import worker
 from database import get_database
 from origins import DEFAULT_ORIGINS, allowed_origins
 from public_routes import router as public_router
+from signup_routes import router as signup_router
 from webhook_routes import router as webhook_router
 from rate_limit import limit_chat
 from tenant_service import Tenant, get_tenant
@@ -161,6 +162,10 @@ app = FastAPI(
 )
 
 app.include_router(business_router)
+
+# Self-service sign-up: before the public router,
+# whose addresses start with a business locator.
+app.include_router(signup_router)
 
 # Version 1 of the public customer API, with
 # visitor sessions and the standard error format.

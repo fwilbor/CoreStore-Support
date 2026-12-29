@@ -1020,6 +1020,14 @@
   opacity: 0.6;
 }
 
+.admin-login-form .admin-signup-link {
+  margin-top: -6px;
+}
+
+.admin-signup-link a {
+  color: var(--accent);
+}
+
 .admin-login-form p {
   font-size: 13px;
   line-height: 1.7;

@@ -1921,6 +1921,42 @@ def remove_member(
 # PRIVACY REQUESTS (v0.7 step 7)
 # =========================================
 
+def sign_up_business(
+    name: str,
+    industry: str,
+    email: str,
+    website_origin: str | None,
+) -> dict:
+    """
+    Create a business and an owner invitation for
+    the address, from the sign-up page (migration
+    016). Returns {new_business_id, new_slug,
+    created}; created is False when the address
+    had already signed up and the same business is
+    returned instead.
+    """
+
+    rows = (
+        get_database()
+        .rpc(
+            "sign_up_business",
+            {
+                "new_name": name,
+                "new_industry": industry,
+                "owner_email": email,
+                "site_origin": website_origin,
+            }
+        )
+        .execute()
+        .data
+    )
+
+    if isinstance(rows, dict):
+        return rows
+
+    return rows[0]
+
+
 def record_privacy_request(business_id: str, email: str) -> None:
     """A customer asks a business to delete their data."""
 

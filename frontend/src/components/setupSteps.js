@@ -152,7 +152,7 @@ export function setupSteps({
       manual: true,
       link: install?.slug
         ? {
-            href: `/?business=${encodeURIComponent(install.slug)}`,
+            href: `/chat?business=${encodeURIComponent(install.slug)}`,
             label: "Open your customer page",
           }
         : null,

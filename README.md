@@ -116,6 +116,10 @@ Initialize a dedicated development database by running the SQL migrations in `ba
 
 The Business Operations Center uses Supabase Auth. Each user only sees the businesses they are a member of.
 
+**The usual way: sign-up.** A business owner opens `/signup`, enters the business's name, industry and their email address, and is emailed a link to choose a password. That creates the business and makes them its owner (migration `016_self_service_signup.sql`; the sign-up page can be closed with `CORESTORE_SIGNUPS=off`). Supabase's own email sender allows only a few emails an hour, so set up custom SMTP in Supabase before relying on it.
+
+**By hand**, for example for the development business:
+
 1. In Supabase, go to **Authentication → Users → Add user** and create the account with an email and password.
 2. Link the account to its business in the SQL Editor:
 
@@ -216,7 +220,9 @@ The frontend defaults to the local backend at port 8000. Use `VITE_API_URL` if a
 
 ### Local Application URLs
 
-- Customer workspace: http://localhost:5173/
+- Front page (what CoreStore is, pricing): http://localhost:5173/
+- Sign-up: http://localhost:5173/signup
+- Customer workspace: http://localhost:5173/chat (add `?business=<slug>` for another business)
 - Business Operations Center: http://localhost:5173/admin
 - API documentation: http://127.0.0.1:8000/docs
 - Health endpoint: http://127.0.0.1:8000/health
@@ -229,7 +235,7 @@ From the backend directory with the Python virtual environment activated:
 python -m pytest -q
 ```
 
-Current result: 790 passed.
+Current result: 827 passed.
 
 - The API tests use mocked OpenAI and Supabase, so they never reach the real services.
 - `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.

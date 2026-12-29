@@ -138,7 +138,15 @@ It takes a backup, restores it into a throwaway database on your machine, checks
 
 **Customer data may have been seen by someone it should not have been.** Write down what, when and how you know. Stop the cause (remove the member, rotate the secret, take the page down). Tell the affected business promptly: they decide, with their own advisers, who else must be told.
 
-## 9. Drill and incident record
+## 9. Sign-ups
+
+**Someone signed up and got no email.** Supabase sends it (Authentication → Logs shows the attempt). The usual causes: the built-in sender's hourly limit, when custom SMTP is not set up yet; or the address already had an account, in which case Supabase sends nothing and the person should use "Forgot password?" on the sign-in page, which gives them a working link. Signing up again with the same address within 7 days sends the email again without creating a second business.
+
+**A sign-up looks like spam.** Nothing can be seen or done with a business until its address is confirmed, and it is deleted by the daily clean-up after 7 days if nobody signs in. To remove one at once: `delete from businesses where slug = '<slug>' and created_via = 'signup'` in the SQL Editor. If sign-ups keep coming, lower `CORESTORE_SIGNUP_LIMIT_PER_HOUR` / `CORESTORE_SIGNUP_LIMIT_PER_DAY`, or set `CORESTORE_SIGNUPS=off` to close the page while you look.
+
+**To see recent sign-ups:** `select name, slug, created_at from businesses where created_via = 'signup' order by created_at desc`.
+
+## 10. Drill and incident record
 
 | Date | What | Result | By |
 |---|---|---|---|

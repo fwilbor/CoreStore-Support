@@ -36,10 +36,10 @@ Never copy a production secret into a `.env` file on a laptop, and never put any
 ## 3. Set up the production database
 
 1. Create a new Supabase project.
-2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `015`.
-3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on.
+2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `016`.
+3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on. (CoreStore's own sign-up page does not need them: the backend creates accounts through Supabase's admin API.)
 4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses. Invitation links and password reset links both return there; a link to any other address is refused by Supabase.
-5. Create the first owner's account under **Authentication → Users**, then link it to the business with the SQL in the README. Everyone else is invited from the Team tab.
+5. Business owners create their own businesses at `/signup` once the site is up. For a business set up by hand (for example the deployment's default business), create the owner's account under **Authentication → Users** and link it with the SQL in the README. Everyone else is invited from the Team tab.
 6. Check which backups your Supabase plan includes, and how far back they go. See the runbooks for the restore drill.
 
 ## 4. Settings
@@ -66,6 +66,8 @@ Set these on the host as secrets, for **both** the API and the worker. `backend/
 | `CORESTORE_TRUSTED_PROXIES` | The number of proxies in front of the API. Usually `1`. Without it every visitor shares one rate limit |
 | `CORESTORE_DAILY_TOKEN_CAP` | The most AI tokens all businesses together may use in a day |
 | `CORESTORE_DAILY_TOKEN_CAP_PER_BUSINESS` | The most one business may use in a day (default 2,000,000) |
+| `CORESTORE_SIGNUPS` | `on` (default) or `off`. Off closes the sign-up page; businesses are then set up by hand |
+| `CORESTORE_SIGNUP_LIMIT_PER_HOUR`, `CORESTORE_SIGNUP_LIMIT_PER_DAY` | Sign-ups allowed per visitor per hour (default 3) and for the deployment per day (default 50) |
 | `RESEND_API_KEY`, `CORESTORE_ALERT_FROM`, `RESEND_WEBHOOK_SECRET` | For alert and invitation emails |
 | `CORESTORE_BUSINESS_ID` | The business served when a page names none |
 
@@ -113,7 +115,7 @@ npm run check:bundle
 
 On the static host:
 
-- Serve `index.html` for `/admin` and `/privacy` (a rewrite rule, not a redirect).
+- Serve `index.html` for `/admin`, `/privacy`, `/chat` and `/signup` (rewrite rules, not redirects). Without the last two, the customer page and the sign-up page show "Not Found" when opened directly.
 - Serve `widget.html` and `widget.js` as they are.
 - Do not send `X-Frame-Options: DENY` for `widget.html`: it is shown inside a frame on each business's website.
 
@@ -121,7 +123,7 @@ On the static host:
 
 1. Verify the sending domain in Resend and add its DNS records where the domain is registered.
 2. In Resend, add a webhook to `https://<api address>/api/v1/webhooks/resend` and put its signing secret in `RESEND_WEBHOOK_SECRET`.
-3. In Supabase, **Authentication → Emails**, review the "Invite user" and "Reset password" templates. Supabase's built-in sender allows only a few emails an hour across the whole project, so set up custom SMTP there (Resend offers one) before real users rely on invitations or password resets.
+3. In Supabase, **Authentication → Emails**, review the "Invite user" and "Reset password" templates. The sign-up page sends the "Invite user" email too, so word it for both ("Welcome to CoreStore. Choose your password:" rather than "You have been invited"). Supabase's built-in sender allows only a few emails an hour across the whole project, so set up custom SMTP there (Resend offers one) before real users rely on sign-up, invitations or password resets.
 
 ## 8. After the first deploy
 
@@ -203,7 +205,7 @@ Put each setting from section 4 in Secrets Manager or Parameter Store and list i
    function handler(event) {
      var request = event.request;
      var path = request.uri.replace(/\/+$/, "");
-     if (path === "/admin" || path === "/privacy") {
+     if (["/admin", "/privacy", "/chat", "/signup"].includes(path)) {
        request.uri = "/index.html";
      }
      return request;

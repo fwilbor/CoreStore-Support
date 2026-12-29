@@ -2,9 +2,9 @@
 
 The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
 
-**Date of this record:** 2026-12-07 (first written 2026-12-03)
-**Automated result:** 790 backend tests pass (`python -m pytest -q`, re-run 2026-12-09), including about 470 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
-**Database:** migrations 001–014 have been applied to the development Supabase project; **015 (2026-12-09) has not yet**. The production project does not exist yet.
+**Date of this record:** 2026-12-29 (first written 2026-12-03)
+**Automated result:** 827 backend tests pass (`python -m pytest -q`, re-run 2026-12-29), including about 500 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Database:** migrations 001–014 have been applied to the development Supabase project, which is also serving the prototype on Render; **015 (2026-12-09) and 016 (2026-12-29) have not yet**.
 
 **How to read the columns**
 
@@ -73,6 +73,16 @@ Both were driven in headless Chrome on 2026-12-06. They are not repeated automat
 | The widget on another website | | On a stand-in website on a different address, against the local backend: appears, opens with the keyboard, fits at 1280px and 320px (full screen on a phone), closes with Escape. A refused website shows nothing and the browser console explains why |
 
 `docs/owner-guide.md` is the written version for business owners.
+
+## Front page and self-service sign-up (2026-12-29)
+
+| What | Automated | Checked in a browser (2026-12-29) | Still to do on the real deployment |
+|---|---|---|---|
+| `POST /api/v1/public/signups` | `test_signup.py` (37): one database call with the tidied fields and the website as an origin; the same answer for a repeat and for an address with an account; field errors with the field named; the hidden field; per-connection and per-deployment limits; `CORESTORE_SIGNUPS=off`; a database or email failure is never reported as success | | A real sign-up end to end: the Supabase email arrives, the link opens "Choose a password", the person lands in the dashboard as the owner with the setup guide, and the business's website and alert address are already filled in |
+| Migration 016 | DB: readable and unique addresses; a repeated address returns the same business; the invitation is accepted at sign-in and makes the owner; only the backend may call either function; the clean-up deletes one unclaimed sign-up and keeps a claimed one, one with a lead, a fresh one and every hand-made business | | Run 016 on the development project |
+| Front page | | 42 of 42 with a stand-in API: wording, three steps, six features, the placeholder prices and setup fees, questions open one at a time, every call to action goes to `/signup`, skip link first in the Tab order, theme toggle saved, section links, no sideways scrolling at 320px | Replace the placeholder prices; read it once on a phone |
+| Sign-up page | | Included above: empty form names three problems and focuses the first; problems clear as fields are edited and are tied to the fields; the request carries the tidied fields; the confirmation names the address, takes focus and covers existing accounts; 429, email-not-sent, closed and server field errors each explained; form kept after an error; fits at 320px | The email's wording (Supabase's "Invite user" template) |
+| Routing | | `/`, `/signup`, `/chat`, `/chat?business=`, the older `/?business=` and an unknown path open the right page; privacy notice returns to `/chat`; dashboard offers "Create your account" when account sign-in is configured | Rewrites for `/chat` and `/signup` on the host |
 
 ## Not covered by any test
 

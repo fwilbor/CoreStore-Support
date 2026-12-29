@@ -372,6 +372,21 @@ business_privacy_request_limiter = RateLimiter(
     name="business_privacy_request_limiter"
 )
 
+# Self-service sign-ups: per visitor, and for the
+# whole deployment, since each one creates a
+# business and sends an email.
+signup_limiter = RateLimiter(
+    setting("CORESTORE_SIGNUP_LIMIT_PER_HOUR", 3),
+    60 * 60,
+    name="signup_limiter"
+)
+
+deployment_signup_limiter = RateLimiter(
+    setting("CORESTORE_SIGNUP_LIMIT_PER_DAY", 50),
+    24 * 60 * 60,
+    name="deployment_signup_limiter"
+)
+
 
 def reset_all() -> None:
 
@@ -388,6 +403,8 @@ def reset_all() -> None:
         visitor_business_chat_limiter,
         session_submission_limiter,
         session_start_limiter,
+        signup_limiter,
+        deployment_signup_limiter,
     ):
         limiter.reset()
 

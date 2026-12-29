@@ -179,7 +179,7 @@ export default function PrivacyNotice() {
       </section>
 
       <footer>
-        <a href={`/${window.location.search}`}>
+        <a href={`/chat${window.location.search}`}>
           <ArrowLeft size={16} />
           Back to the assistant
         </a>

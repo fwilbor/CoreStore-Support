@@ -296,6 +296,26 @@ export function createLead(payload, requestKey) {
 }
 
 
+// A business owner signs up (v0.7). Creates the
+// business and emails the owner a link to choose a
+// password. The answer is the same whether or not
+// the address already has an account.
+
+export function signUp(payload) {
+
+  return request("/api/v1/public/signups", {
+
+    method: "POST",
+
+    body: JSON.stringify(payload),
+
+    signal: AbortSignal.timeout(20000),
+
+  });
+
+}
+
+
 // Ask the business to delete what it holds about
 // this email address. The answer is the same
 // whether or not anything is held.
