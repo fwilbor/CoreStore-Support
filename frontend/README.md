@@ -1,16 +1,42 @@
-# React + Vite
+# CoreStore Support — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React 19 and Vite. One build serves every page of the site plus the website widget.
 
-Currently, two official plugins are available:
+## Pages
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Address | Component | What it is |
+|---|---|---|
+| `/` | `components/LandingPage.jsx` | What CoreStore is, pricing, questions. Wording and prices: `content/landing.js` |
+| `/signup` | `components/SignUpPage.jsx` | A business owner creates their business |
+| `/chat`, `/chat?business=<slug>` | `App.jsx` | The customer assistant as a full page (older `/?business=<slug>` links still work) |
+| `/admin` | `components/AdminDashboard.jsx` | The Business Operations Center |
+| `/privacy` | `components/PrivacyNotice.jsx` | The privacy notice for customers |
+| `/widget.html?business=<slug>` | `widget/WidgetApp.jsx` | The assistant inside a frame on a business's own website, loaded by `public/widget.js` |
 
-## React Compiler
+Routing is in `main.jsx`, by path. The host must serve `index.html` for `/admin`, `/privacy`, `/chat` and `/signup` (rewrites, not redirects).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Commands
 
-## Expanding the Oxlint configuration
+```bash
+npm ci
+npm run dev -- --port 5173 --strictPort   # local, against the backend on port 8000
+npm run lint
+npm run build                             # to dist/
+npm run check:bundle                      # fails if a secret reached dist/
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Settings
+
+Only these three are read, and all three are copied into the public bundle, so none may be a secret:
+
+| Setting | Value |
+|---|---|
+| `VITE_API_URL` | The API's address. Default `http://127.0.0.1:8000` |
+| `VITE_SUPABASE_URL` | The Supabase project URL, for dashboard sign-in |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | The Supabase **publishable** key (never the secret key) |
+
+Without the two Supabase settings, account sign-in and the "Create your account" link are hidden and only the development token works.
+
+## Style
+
+Brand colours and the light and dark themes are CSS variables in `src/index.css`. `App.css` styles the customer page and dashboard, `Landing.css` the public pages (every class starts with `lp-`), `widget/widget.css` the widget.

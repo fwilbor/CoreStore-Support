@@ -1,5 +1,7 @@
 # CoreStore Support v0.6.0 — Acceptance Testing Report
 
+> Historical record of the v0.6.0 milestone. The current record is `acceptance-v0.7.md`.
+
 ## Evaluation Summary
 
 Evaluation type: Developer-conducted development acceptance testing.

@@ -94,6 +94,8 @@ It takes a backup, restores it into a throwaway database on your machine, checks
 
 **Rate limits are too tight or too loose.** Each limit is a setting in `backend/.env.example`. Change it on the host and redeploy. To clear the counters at once: `delete from rate_limit_counters;`
 
+**Every visitor seems to share one limit** (strangers get "too many requests" after a few chats). The backend is counting the proxy's address instead of each visitor's: `CORESTORE_TRUSTED_PROXIES` is unset or wrong. Render's hop count isn't documented, so check it once: set `CORESTORE_SESSION_START_LIMIT_PER_10_MINUTES=3` temporarily, load the customer page four times from a phone on mobile data (the fourth should be refused), then once from a laptop on a different connection (should work). If the laptop is refused too, the setting is wrong; try `2`. Put the limit back afterwards.
+
 ## 6. Alerts are not arriving
 
 **You see:** alerts stuck at "Waiting" or "Needs review" in the Alerts tab, or the worker's log is silent.

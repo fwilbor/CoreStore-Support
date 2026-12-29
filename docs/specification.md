@@ -1,8 +1,8 @@
 # CoreStore Support — Current Specification
 
-**As of:** 3 December 2026
-**Code version:** 0.6.0 plus unreleased work (IMP-012, 013, 014, 015, 016, 017 and the v0.7 foundation)
-**Status:** Development prototype, with the release gates built (v0.7 step 8). Not yet deployed: the hosting platform is still to be chosen, and nothing has been run against production services (see `acceptance-v0.7.md`).
+**As of:** 29 December 2026
+**Code version:** 0.7.0
+**Status:** Commercial pilot, deployed on Render at https://www.corestoreai.com (API `api.corestoreai.com`) against the development Supabase project. What has and hasn't been checked on the live deployment is in `acceptance-v0.7.md`.
 
 This document describes what CoreStore Support does today, as built. Planned work is listed separately in section 11 and in `product-improvements.md`.
 
@@ -266,7 +266,7 @@ Users have one of three roles per business:
 
 Only owners and admins can change the retention period, delete customer records, handle customers' deletion requests, read the activity log, or reopen a closed lead.
 
-The rule is enforced twice: by the API (403) and by the database. Since v0.7 step 7 owners manage memberships from the **Team** tab. The first owner of a new business is still added with SQL.
+The rule is enforced twice: by the API (403) and by the database. Since v0.7 step 7 owners manage memberships from the **Team** tab. The first owner of a business is the person who signed it up (section 2.14); for a business created by hand, the first owner is linked with SQL.
 
 ---
 
@@ -471,7 +471,7 @@ Run the migrations once each, in order, in the Supabase SQL Editor. 001–006 ha
 | `knowledge_gaps` | id, business_id, question, category, status, created_at |
 | `business_members` | business_id, user_id, role, created_at (primary key: business_id + user_id) |
 
-Row-level security is enabled on every table. Rows in `business_members` are added by hand with SQL for now (see the README).
+Row-level security is enabled on every table. Rows in `business_members` are written by `accept_business_invitations()` when an invited or signed-up person signs in; only a hand-made business's first owner is added with SQL (see the README).
 
 ---
 
@@ -616,7 +616,6 @@ python -m pytest -q
 - **A new session starts on every page load.** The conversation isn't restored after a refresh, and if a session ends mid-chat the next message starts a new conversation without the earlier context.
 - **Shared rate limits use fixed windows.** A limit of 10 a minute can let up to 20 through across the moment one window ends and the next begins. Limits kept in memory (local development) don't have this.
 - **Retention runs inside the backend.** If the backend isn't running, nothing is deleted until it next starts.
-- **No customer-facing privacy notice or self-service deletion.** A customer asks the business, and the business deletes from the Privacy tab.
 - **Until a business lists the places it serves**, the service-area part of the score is not assessed.
 - **Service fit is a simple word match** between what the customer asked for and the listed services. It can match too broadly, so treat it as a hint.
 - **Budget is stored as the customer's words**, not as an amount.
@@ -671,9 +670,9 @@ python -m pytest -q
 0. Try the command center: mark a lead won with a value, open the same lead in two browser windows and change it in both (the second is refused), and check the Overview results against what you entered.
 0. Try the widget: open the Website Widget tab, check the preview, then paste the install line into a test page on another address and confirm it appears.
 0. Set up alert email: verify a sending domain in Resend, put `RESEND_API_KEY` and `CORESTORE_ALERT_FROM` in `backend/.env`, and start `python worker.py` (or set `CORESTORE_ALERT_WORKER=inline`). Then submit a lead and check that the email arrives and the Alerts tab shows it as Sent.
-1. Create an account in **Authentication → Users**.
-2. Link it to the business with the SQL in the README, using business ID `11111111-1111-4111-8111-111111111111` if you're using the development business.
-3. Turn off public sign-ups in Supabase Auth.
+1. Sign up at `/signup` with an address you can read, follow the emailed link, choose a password and check you arrive as the owner of a new business with the setup guide showing. For the development business, create the account in **Authentication → Users** and link it with the SQL in the README (business ID `11111111-1111-4111-8111-111111111111`).
+2. Keep public sign-ups off in Supabase Auth (the sign-up page doesn't use them) and set up custom SMTP there.
+3. Reword Supabase's "Invite user" email template so it reads as a welcome for sign-ups too.
 4. Check the full flow by hand:
    - sign in with the account and with the development token;
    - ask a question, then a follow-up;
@@ -684,8 +683,8 @@ python -m pytest -q
 5. **Isolation check:**
    - create a second business and a second user who is a member of it only;
    - confirm each user sees only their own records.
-6. Commit the work, push, and check the CI run on GitHub is green.
-7. Choose a host and follow `docs/deployment.md`, then work through the last column of `docs/acceptance-v0.7.md`.
+6. Commit the work, push, and check the CI run on GitHub is green (it has been green on every push since 2026-12-18).
+7. The host is Render (`docs/deployment.md`, section 11). Work through the last column of `docs/acceptance-v0.7.md`.
 8. Run the restore drill against the real database and record it in `docs/runbooks.md`.
 9. Have `docs/legal/` reviewed.
 

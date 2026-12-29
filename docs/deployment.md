@@ -1,6 +1,6 @@
 # CoreStore Support — Deployment
 
-How to put v0.7 on the internet for a controlled pilot. Written for the person doing the deployment. Nothing here has been run against a real host yet: the hosting platform is still to be chosen (build plan, decision 2).
+How to put v0.7 on the internet for a controlled pilot. Written for the person doing the deployment. Sections 1 to 9 are host-neutral; section 11 records the pilot deployment that was set up on Render on 2026-12-29, and section 10 is the AWS option for later.
 
 ## 1. What has to run
 
@@ -25,7 +25,7 @@ Keep development and production fully apart (SEC-05):
 
 | | Development | Production |
 |---|---|---|
-| Supabase project | The one used so far | A new project |
+| Supabase project | The one used so far | A new project. (The pilot on Render uses the development project for now; move to a separate project before real customer data accumulates) |
 | OpenAI key | Its own key | Its own key, with a spending limit |
 | Resend key | Its own key (or none) | Its own key |
 | `CORESTORE_SESSION_SECRET` | Optional | Its own value, 32+ characters |
@@ -246,3 +246,20 @@ Optionally add AWS WAF to the ALB with a rate-based rule, as a first line of def
 - **Database:** the backend reaches Supabase through its HTTPS API, not direct Postgres connections, so more API tasks do not use up database connections. The limit to watch is the Supabase plan's capacity.
 - **Cost:** the ALB, and a NAT gateway if you add one, cost money even when idle. Check current AWS prices before choosing a size.
 
+## 11. The pilot deployment (as of 2026-12-29)
+
+What was actually set up, so the next person can find it. No secrets here: they live in Render's environment group and nowhere else.
+
+| Part | Where | Address |
+|---|---|---|
+| API | Render web service `corestore-api` (Docker, root `backend`, Oregon, health check `/ready`) | `https://api.corestoreai.com`, also `https://corestore-api-mdxs.onrender.com` (the bare `corestore-api.onrender.com` belongs to someone else) |
+| Alert worker | Render background worker `corestore-worker` (same image, command `python worker.py`, 1 instance) | — |
+| Website | Render static site `corestore-web` (root `frontend`, build `npm ci && npm run build && npm run check:bundle`, publish `dist`, rewrites `/admin`, `/privacy`, `/chat`, `/signup` → `/index.html`) | `https://www.corestoreai.com`, also `https://corestore-web.onrender.com` |
+| Settings | Render environment group `corestore-production`, linked to the API and the worker. The static site has only the three `VITE_` settings and `NODE_VERSION=22` | |
+| Database and sign-in | The development Supabase project (see section 2) | |
+| Email | Resend, sending as `CoreStore <franklin@corestoreai.com>`; webhook at `/api/v1/webhooks/resend` for delivered, bounced and complained | |
+| Domain | GoDaddy: `A @ 216.24.57.1`, `CNAME www corestore-web.onrender.com`, `CNAME api corestore-api-mdxs.onrender.com`. The domain was moved off a Shopify store the same day | |
+
+Render redeploys every service on each push to `main`. Render's hop count for `X-Forwarded-For` is not documented, so `CORESTORE_TRUSTED_PROXIES=1` should be confirmed with the test in section 5 of the runbooks before the pilot.
+
+Migrations 001 to 016 are applied. Still to do on this deployment: set Supabase's site URL and redirect addresses to `https://www.corestoreai.com` and `.../admin`; set up custom SMTP in Supabase; a real sign-up and a real alert email end to end; the restore drill against the real database.

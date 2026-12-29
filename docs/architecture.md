@@ -223,17 +223,13 @@ Since migration 013, owners manage memberships through the API. The database enf
 
 Since v0.7 step 8, production settings are checked at start-up (`config_check.py`), rate limits and a daily AI allowance can be shared between processes through the database (migration 014, `rate_limit.py`, `spend.py`), and a backup can be proven restorable with `restore_drill.py`. Deployment and operations are described in `deployment.md` and `runbooks.md`.
 
-The customer-facing API serves any business named in the `X-CoreStore-Business` header. An embeddable widget and per-business allowed websites (IMP-005) are not built yet.
+The customer-facing API serves the business named in the address (`/api/v1/public/{slug}/...`). The website widget (`public/widget.js` and `widget.html`, in a frame on the business's own site) and per-business allowed websites were built in v0.7 step 4; the front page and self-service sign-up (`/signup`, migration 016) were added on 2026-12-29. The current page map and API are in `specification.md`.
 
 ## 9. Testing Architecture
 
-- 11 automated AI API tests.
-- 19 automated business API tests.
-- 20 manual MVE acceptance scenarios.
-- Mocked external dependencies for business API testing.
-- Database security tests: every migration is applied to a temporary local Postgres, followed by about 460 checks of tenant isolation, role permissions, versioning, deletion, retention, conversations, intake, the alert queue and follow-up tasks, and the command center's versions, outcomes, history and metrics (`test_database_security.py`).
-- Manual Supabase integration verification.
-- Browser-based customer and administrator workflow verification.
+- 827 automated backend tests (`python -m pytest -q`): API routes with OpenAI, Supabase and email as stand-ins; and `test_database_security.py`, which applies every migration to a temporary Postgres and runs about 500 checks on tenant isolation, roles and the database functions.
+- Frontend: lint, production build and a check that no secret reached the bundle. Browser checks are run by hand in headless Chrome during a change (see `acceptance-v0.7.md`); there are no automated frontend tests.
+- CI (`.github/workflows/ci.yml`) runs all of the above on every push.
 
 ## 10. Future Architecture Requirements
 
@@ -252,4 +248,4 @@ The customer-facing API serves any business named in the `X-CoreStore-Business` 
 
 ## 11. Architecture Status
 
-Version 0.6.0 provides a functional development foundation. Production security, scalability and independent commercial validation remain outstanding.
+Version 0.7.0 is deployed for a controlled pilot (Render, see `deployment.md` section 11). Multi-tenant isolation, rate limits, retention and the release gates are built and tested; independent commercial validation, billing and a production-only database project remain outstanding. Sections 1 to 8 above describe the v0.6 foundation and are kept for history; `specification.md` is current.

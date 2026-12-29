@@ -2,9 +2,9 @@
 
 ### The Core of Your Business, Powered by AI.
 
-**Version:** 0.6.0  
+**Version:** 0.7.0  
 **Product:** CoreStore AI  
-**Status:** Validated development prototype
+**Status:** Commercial pilot, live at https://www.corestoreai.com (API at `api.corestoreai.com`, hosted on Render)
 
 ## Overview
 
@@ -25,51 +25,33 @@ Small businesses frequently struggle with:
 
 CoreStore Support is designed to address these challenges through a centralized AI-enabled customer experience.
 
-## Implemented Features
+## What it does (v0.7)
 
-### AI Customer Intelligence
+### For a business's customers
 
-- OpenAI API integration.
-- Configurable business profiles.
-- Weighted knowledge retrieval across keywords, titles and content, with word-form matching.
-- Multi-turn conversation context for follow-up questions.
-- One-click human hand-off with optional chat transcript.
-- Knowledge gap reporting: unanswered questions, with personal details redacted, are listed for business owners.
-- Structured AI responses.
-- Responsible pricing and escalation behavior.
-- Knowledge source references.
-- Cross-industry configuration architecture.
+- A chat button on the business's own website (`frontend/public/widget.js`), or the full page at `/chat`.
+- Answers only from the business's published knowledge, with the number of articles used shown. When the answer isn't there, the assistant says so and offers a person.
+- Intelligent intake: when a visitor wants a quote or a callback, the assistant asks only what's missing, shows a summary and asks consent before creating a lead. Human hand-off creates a support ticket, with the transcript attached if the visitor chooses.
+- Server-side visitor sessions, duplicate-safe submissions, a privacy notice at `/privacy` and a deletion-request form.
 
-### Customer Experience
+### For the business (Business Operations Center, `/admin`)
 
-- Branded React interface.
-- Official CoreStore AI logo and visual identity.
-- Light and dark theme support.
-- Responsive desktop and mobile layouts.
-- Customer consultation forms.
-- Human assistance request forms.
-- Consent-based contact information submission.
-- Database-generated submission receipts.
+- Sign-up at `/signup` creates a business; the owner then invites a team with owner, admin and agent roles.
+- A guided setup checklist: profile, hours, first articles, try it, website, install, alerts, team.
+- Leads with qualification scores, outcomes (won with a value, lost with a reason), notes, history and follow-up tasks; support tickets; an Action Center of what's due.
+- Email alerts for every lead and request, sent by a separate worker through Resend, with delivery reports.
+- Knowledge base with drafts, review, publish, version history and rollback; unanswered questions listed as knowledge gaps.
+- Website Widget tab with install steps for the common website builders and an "Is it on your website?" check.
+- Privacy tab: retention period, customers' deletion requests, erase a customer, activity log.
+- Results for the last 7, 30 or 90 days.
 
-### Business Operations Center
+### For whoever runs it
 
-- Individual administrator accounts (Supabase Auth), with an optional development token for local use.
-- Customer lead management.
-- Support ticket management.
-- Lead qualification workflows.
-- Persistent status updates.
-- Business metrics calculated from loaded records.
-- Lead pipeline visualization.
-- Record refresh and sign-out functionality.
+- One deployment serves many businesses; each sees only its own data, enforced by the API and by row-level security in Postgres.
+- Rate limits and a daily AI allowance shared across processes, a production settings check that refuses to start with unsafe settings, a bundle check for leaked secrets, a backup restore drill, and CI on every push.
+- 827 automated backend tests, including about 500 checks run against a real Postgres with every migration applied.
 
-### Reliability Engineering
-
-- 11 automated AI API tests.
-- 19 automated business API tests.
-- 30 combined passing automated regression tests.
-- 20 passing manual MVE acceptance scenarios.
-- Successful frontend lint and production build checks.
-- Manually verified database persistence and backend restart recovery.
+The front page at `/` explains the product and shows pilot pricing (placeholders in `frontend/src/content/landing.js`).
 
 ## Technology Stack
 
@@ -250,54 +232,12 @@ npm run build
 
 Run these commands from the frontend directory.
 
-## Development Limitations
+## Known limitations
 
-CoreStore Support v0.6.0 is a development prototype, not a production-ready commercial SaaS platform.
+CoreStore Support v0.7 is a controlled pilot, not a finished commercial SaaS platform. The current list is in `docs/specification.md`, section 10. The main ones:
 
-Outstanding requirements include:
-
-- Production user authentication.
-- Role-based authorization.
-- Verified multi-tenant data isolation.
-- Abuse prevention and rate limiting.
-- Automated business notifications.
-- Intelligent lead qualification and follow-up.
-- Persistent conversation management.
-- Record pagination and comprehensive analytics.
-- Customer data retention and privacy safeguards.
-- Production monitoring and deployment.
-- Independent customer validation.
-
-The optional `CORESTORE_ADMIN_TOKEN` development sign-in bypasses row-level security. It must be left unset in any public deployment.
-
-## Product Evaluation
-
-The developer-conducted MVE evaluation produced:
-
-- Technical acceptance: 20/20.
-- Automated regression: 30/30.
-- Internal experience assessment: 44/70.
-- Perceived commercial value: 2/10.
-
-The technical foundation is functional, but commercial differentiation and customer validation remain important development priorities.
-
-No verified customer revenue, production adoption or return-on-investment claims are made.
-
-## Additional Documentation
-
-- `docs/architecture.md`
-- `docs/specification.md`
-- `docs/deployment.md`
-- `docs/runbooks.md`
-- `docs/acceptance-v0.7.md`
-- `docs/legal/` (drafts)
-- `docs/acceptance-testing.md`
-- `docs/demo-script.md`
-- `docs/product-improvements.md`
-- `CHANGELOG.md`
-
----
-
-**CoreStore AI**
-
-The Core of Your Business, Powered by AI.
+- No billing: pilot plans are agreed by hand, and the prices on the front page are placeholders.
+- No calendar booking, follow-up sending or CRM connectors (planned for v0.8 and later).
+- The invitation, sign-up and password-reset emails have not yet been exercised against real Supabase Auth; custom SMTP must be set up in Supabase first.
+- No screen-reader pass or load test has been done.
+- The legal drafts in `docs/legal/` have not been reviewed by a lawyer.

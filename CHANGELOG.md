@@ -2,7 +2,9 @@
 
 All notable development milestones for CoreStore Support are documented in this file.
 
-## [Unreleased]
+## [0.7.0] — Commercial pilot — 2026-12-29
+
+Deployed on 2026-12-29: the website at https://www.corestoreai.com (Render static site), the API at `api.corestoreai.com` (Render web service) and the alert worker (Render background worker), against the development Supabase project. The release gates, the onboarding and the self-service sign-up below are all part of this version. The API's `/health` now reports `0.7.0`.
 
 ### Added
 

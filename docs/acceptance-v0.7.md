@@ -4,7 +4,7 @@ The 28 acceptance tests from the commercial specification (section 15), with wha
 
 **Date of this record:** 2026-12-29 (first written 2026-12-03)
 **Automated result:** 827 backend tests pass (`python -m pytest -q`, re-run 2026-12-29), including about 500 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
-**Database:** migrations 001–014 have been applied to the development Supabase project, which is also serving the prototype on Render; **015 (2026-12-09) and 016 (2026-12-29) have not yet**.
+**Database:** migrations 001–016 have all been applied to the development Supabase project (015 and 016 on 2026-12-29), which is also serving the pilot on Render.
 
 **How to read the columns**
 
@@ -12,7 +12,7 @@ The 28 acceptance tests from the commercial specification (section 15), with wha
 - **Checked in a browser** — driven in headless Chrome against a stand-in API during the build. Not repeated automatically.
 - **Still to do on the real deployment** — what nobody has yet seen work against the real Supabase, OpenAI, Resend and host.
 
-No test has yet been run against the production services. The pilot should not start until the last column is worked through.
+Checked on the live deployment on 2026-12-29: `https://api.corestoreai.com/ready` answers `ready`, `/health` finds the default business and its 8 articles, the API grants the website's address and refuses a stranger's, the website and the bare domain load over HTTPS, the worker polls for alerts, and the Resend webhook refuses an unsigned report. Everything else in the last column is still to be done. The pilot should not start until it is worked through.
 
 | ID | What it asks | Automated | Checked in a browser | Still to do on the real deployment |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ Both were driven in headless Chrome on 2026-12-06. They are not repeated automat
 - Accessibility beyond the 320px and keyboard checks: no screen-reader pass has been done (WCAG 2.2 AA is a design target, not a claim).
 - Response-time targets (specification section 12): no load test has been run.
 - The invitation email, the password reset email, their links and the choose-a-password step against real Supabase Auth. Needs custom SMTP in Supabase first (`docs/deployment.md` section 7).
-- CI itself: the workflow has not yet run on GitHub.
+- CI has run green on every push since 2026-12-18, but its result is not yet required before a deploy (Render deploys on push).
 - The frontend has no automated tests: the browser checks above were one-off runs.
 
 ## Recommended in the specification, not built
