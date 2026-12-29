@@ -114,6 +114,12 @@ def main(arguments: list[str]) -> int:
         format="%(asctime)s %(name)s %(message)s"
     )
 
+    # httpx logs every request at INFO: one line per
+    # check for alerts, every few seconds. Failures
+    # still appear, from httpx's warnings and from
+    # this worker's own messages.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
     # The same production rules as the web process.
     try:
 
