@@ -127,6 +127,8 @@ For local development you can still sign in with a shared token instead of an ac
 
 The token acts as the owner of `CORESTORE_BUSINESS_ID`. It uses the secret key, so row-level security does not apply. Leave it unset in any public deployment. When it is unset, only account sign-in works.
 
+The **Development token** choice is shown only when the page is served from `localhost` or `127.0.0.1`. Visitors to the public site see the account form alone. To offer it on another address (a staging host, say), build with `VITE_DEV_TOKEN_SIGNIN=on`.
+
 Start the API:
 
 ```bash

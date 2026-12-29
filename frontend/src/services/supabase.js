@@ -21,6 +21,19 @@ const publishableKey =
 
 export const authConfigured = Boolean(url && publishableKey);
 
+// The development-token sign-in is an engineering
+// tool, so it is offered only where development
+// happens: a page served from localhost, or a build
+// made with VITE_DEV_TOKEN_SIGNIN=on. Customers on
+// the real site never see it. (The backend refuses
+// the token in production regardless.)
+
+const DEVELOPMENT_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export const devTokenOffered =
+  DEVELOPMENT_HOSTS.has(window.location.hostname) ||
+  import.meta.env.VITE_DEV_TOKEN_SIGNIN === "on";
+
 export const supabase = authConfigured
   ? createClient(url, publishableKey, {
       auth: {

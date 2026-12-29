@@ -212,7 +212,7 @@ There are two ways to sign in, chosen with a toggle on the sign-in form:
 | Method | Who it's for | How it works |
 |---|---|---|
 | **Account** | Real business users | Email and password through Supabase Auth. Access is limited to the businesses the user is a member of, enforced in the database (section 5). |
-| **Development token** | Local development | The shared `CORESTORE_ADMIN_TOKEN` from `backend/.env`. Acts as owner of `CORESTORE_BUSINESS_ID`. Bypasses database row-level security. Switched off when the variable is empty. |
+| **Development token** | Local development | The shared `CORESTORE_ADMIN_TOKEN` from `backend/.env`. Acts as owner of `CORESTORE_BUSINESS_ID`. Bypasses database row-level security. Switched off when the variable is empty. The choice appears on the sign-in form only when the page is served from `localhost` or `127.0.0.1` (or the frontend was built with `VITE_DEV_TOKEN_SIGNIN=on`); the public site shows the account form alone. |
 
 - Sessions are kept in memory, so reloading the page signs you out.
 - The header shows the business name and either the user's role or "Development token".

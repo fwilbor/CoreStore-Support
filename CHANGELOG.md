@@ -19,6 +19,7 @@ Deployed on 2026-12-29: the website at https://www.corestoreai.com (Render stati
   - Requires migration `003_knowledge_gaps.sql`.
 - IMP-012: Individual administrator accounts with Supabase Auth email and password sign-in. Adds `GET /api/admin/me`, and the dashboard shows the signed-in business and role.
   - The shared `CORESTORE_ADMIN_TOKEN` still works as an optional development sign-in, chosen with a toggle on the sign-in form. It acts as the owner of `CORESTORE_BUSINESS_ID` and is not covered by row-level security, so leave it unset in public deployments.
+  - The **Development token** toggle is shown only when the page is served from `localhost` or `127.0.0.1` (or the frontend was built with `VITE_DEV_TOKEN_SIGNIN=on`). On the public site the sign-in form shows the account fields alone.
 - IMP-013: Verified tenant isolation.
   - A `business_members` table links users to businesses with the roles owner, admin and agent.
   - Administrator API requests query the database as the signed-in user, so row-level security limits each user to their own business's leads, tickets and knowledge gaps.

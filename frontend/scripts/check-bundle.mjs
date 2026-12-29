@@ -13,7 +13,7 @@
 //     or a Supabase key that grants the service role;
 //   * the value of any secret in backend/.env, when
 //     that file is present;
-//   * a VITE_ setting other than the three the
+//   * a VITE_ setting other than the four the
 //     frontend is meant to read. Vite copies every
 //     VITE_ setting into the bundle.
 //
@@ -38,6 +38,10 @@ const ALLOWED_SETTINGS = [
   "VITE_API_URL",
   "VITE_SUPABASE_URL",
   "VITE_SUPABASE_PUBLISHABLE_KEY",
+  // "on" offers the development-token sign-in away
+  // from localhost. Not a secret; leave it unset in
+  // a public deployment.
+  "VITE_DEV_TOKEN_SIGNIN",
 ];
 
 const SECRET_FORMATS = [

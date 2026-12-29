@@ -118,6 +118,7 @@ import {
 
 import {
   authConfigured,
+  devTokenOffered,
   getAccessToken,
   supabase,
 } from "../services/supabase";
@@ -433,9 +434,10 @@ export default function AdminDashboard() {
   const [password, setPassword] = useState("");
 
   // "account" (Supabase Auth) or "token" (the
-  // optional CORESTORE_ADMIN_TOKEN for development)
+  // optional CORESTORE_ADMIN_TOKEN for development).
+  // The token is only offered on a development host.
   const [signInMethod, setSignInMethod] = useState(
-    authConfigured ? "account" : "token"
+    authConfigured || !devTokenOffered ? "account" : "token"
   );
 
   const [devToken, setDevToken] = useState("");
@@ -3680,37 +3682,42 @@ export default function AdminDashboard() {
 
             <h2>Sign in</h2>
 
-            <div
-              className="admin-signin-methods"
-              role="group"
-              aria-label="Sign-in method"
-            >
+            {/* Only where development happens. */}
+            {devTokenOffered && (
 
-              <button
-                type="button"
-                aria-pressed={signInMethod === "account"}
-                onClick={() => {
-                  setSignInMethod("account");
-                  setError("");
-                }}
-                disabled={busy}
+              <div
+                className="admin-signin-methods"
+                role="group"
+                aria-label="Sign-in method"
               >
-                Account
-              </button>
 
-              <button
-                type="button"
-                aria-pressed={signInMethod === "token"}
-                onClick={() => {
-                  setSignInMethod("token");
-                  setError("");
-                }}
-                disabled={busy}
-              >
-                Development token
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={signInMethod === "account"}
+                  onClick={() => {
+                    setSignInMethod("account");
+                    setError("");
+                  }}
+                  disabled={busy}
+                >
+                  Account
+                </button>
 
-            </div>
+                <button
+                  type="button"
+                  aria-pressed={signInMethod === "token"}
+                  onClick={() => {
+                    setSignInMethod("token");
+                    setError("");
+                  }}
+                  disabled={busy}
+                >
+                  Development token
+                </button>
+
+              </div>
+
+            )}
 
             {signInMethod === "account" ? (
 

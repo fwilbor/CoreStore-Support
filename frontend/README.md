@@ -27,7 +27,7 @@ npm run check:bundle                      # fails if a secret reached dist/
 
 ## Settings
 
-Only these three are read, and all three are copied into the public bundle, so none may be a secret:
+Only these are read, and all of them are copied into the public bundle, so none may be a secret:
 
 | Setting | Value |
 |---|---|
@@ -36,6 +36,8 @@ Only these three are read, and all three are copied into the public bundle, so n
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | The Supabase **publishable** key (never the secret key) |
 
 Without the two Supabase settings, account sign-in and the "Create your account" link are hidden and only the development token works.
+
+A fourth, optional setting, `VITE_DEV_TOKEN_SIGNIN=on`, offers the **Development token** sign-in on hosts other than `localhost` and `127.0.0.1`, where it is otherwise hidden. Leave it unset for the public site.
 
 ## Style
 
