@@ -197,6 +197,77 @@ export const QUESTIONS = [
 ];
 
 
+// "Try it yourself": the assistant on the front page
+// is the real product, running for CoreStore's own
+// business. Each entry is a claim and a question a
+// visitor can put to it to check the claim. The
+// question is sent as typed, so word it as a
+// customer would.
+
+export const TRY_IT = [
+  {
+    claim: "It won't make things up",
+    detail:
+      "Ask for something CoreStore doesn't offer. It " +
+      "should say so and offer a person, not invent " +
+      "a price.",
+    question:
+      "How much would you charge to redesign my " +
+      "50-page website?",
+  },
+  {
+    claim: "It shows where answers come from",
+    detail:
+      "Ask how installation works. The answer names " +
+      "the article it came from.",
+    question: "How do I install it on my website?",
+  },
+  {
+    claim: "It asks before taking your details",
+    detail:
+      "Ask for a callback. It gathers what's needed, " +
+      "shows you a summary and asks your permission " +
+      "before sending anything.",
+    question: "Can someone call me back tomorrow about a pilot?",
+  },
+  {
+    claim: "You can always reach a person",
+    detail:
+      "Ask for a human. The request becomes a " +
+      "support ticket for the team.",
+    question: "I'd rather talk to a person, please.",
+  },
+];
+
+
+// Where CoreStore is, said plainly. Shown beside
+// the try-it buttons in place of the customer
+// logos and quotes a pilot-stage product does not
+// yet have.
+
+export const PILOT_NOTE = {
+  title: "Where we are, honestly",
+  paragraphs: [
+    "CoreStore AI is in its first commercial pilot. " +
+    "You won't find customer logos or testimonials on " +
+    "this page because we don't have them yet, and we " +
+    "won't invent any.",
+
+    "What we can show you is the product itself: the " +
+    "assistant on this page is the real thing, running " +
+    "on our own website and answering from a handful of " +
+    "published articles about CoreStore. Every rule we " +
+    "describe above, you can test here.",
+
+    "We're taking on a small number of pilot businesses, " +
+    "home-improvement and home-services companies first, " +
+    "at the pilot prices below. Pilot businesses get a " +
+    "direct line to the people building it and a say in " +
+    "what comes next.",
+  ],
+};
+
+
 // Offered on the sign-up form. The value is stored
 // as the business's industry.
 

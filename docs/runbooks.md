@@ -140,6 +140,16 @@ It takes a backup, restores it into a throwaway database on your machine, checks
 
 **Customer data may have been seen by someone it should not have been.** Write down what, when and how you know. Stop the cause (remove the member, rotate the secret, take the page down). Tell the affected business promptly: they decide, with their own advisers, who else must be told.
 
+## 8b. The demo assistant on the front page
+
+The front page carries the real widget for the deployment's default business ("CoreStore AI"), so visitors can try the product. It answers only from that business's profile and published articles.
+
+**It doesn't appear on the front page.** The site's address must be listed under "Websites allowed to show the assistant" in the default business's Website Widget tab (both `https://www.corestoreai.com` and `https://corestoreai.com`). The browser console on the page says so when that is the cause. The "Try it" buttons then fall back to opening `/chat`.
+
+**It answers "a representative will confirm" to everything.** Its articles are out of date or unpublished. `backend/maintenance/refresh_default_business.sql`, pasted into the SQL Editor, replaces the profile and the eight articles with the current ones from `backend/business_config.json` and `backend/knowledge_base.json` (old text stays in the version history). It leaves business hours, websites and alert recipients alone. Safe to run again.
+
+**It costs money.** Every answer is an OpenAI call. The usual limits apply (10 messages a minute per visitor, the business's daily token cap). If the front page draws abuse, lower the default business's `daily_ai_token_cap` in the SQL Editor, or remove the site from its allowed websites to switch the demo off without a deploy.
+
 ## 9. Sign-ups
 
 **Someone signed up and got no email.** Supabase sends it (Authentication → Logs shows the attempt). The usual causes: the built-in sender's hourly limit, when custom SMTP is not set up yet; or the address already had an account, in which case Supabase sends nothing and the person should use "Forgot password?" on the sign-in page, which gives them a working link. Signing up again with the same address within 7 days sends the email again without creating a second business.

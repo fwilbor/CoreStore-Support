@@ -120,6 +120,8 @@ The line contains no password, so it's safe to email to whoever looks after your
 
 **Options:** to put the button in the bottom-left corner, add `data-position="left"` before `async` in the line you pasted. To take the assistant off your website, delete the line. To switch it off on every website at once, remove your addresses from step 5.
 
+**A "Chat with us" button of your own (optional, for whoever looks after your website):** once the line is on the page, a button or link can open the assistant with `CoreStoreWidget.open()`, or open it and ask a question for the visitor with `CoreStoreWidget.ask("Do you repair flat roofs?")`. For example: `<button onclick="CoreStoreWidget.ask('What areas do you cover?')">Ask about our service area</button>`.
+
 ## Step 7 — Choose who is emailed about new leads
 
 **Where:** Alerts tab, "Who receives alerts".

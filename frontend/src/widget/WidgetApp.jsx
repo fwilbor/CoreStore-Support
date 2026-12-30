@@ -39,7 +39,12 @@ import {
   startSession,
 } from "../services/api";
 
-import { embedOrigin, notifyParent } from "./embed.js";
+import {
+  announceReady,
+  embedOrigin,
+  notifyParent,
+  onParentRequest,
+} from "./embed.js";
 
 
 const DEFAULT_ACCENT = "#176b9b";
@@ -134,6 +139,18 @@ export default function WidgetApp() {
   const sessionRef = useRef("idle");
 
   const wasOpen = useRef(false);
+
+  // A request from the page the widget is on (see
+  // onParentRequest): a question to send once the
+  // conversation is ready, and whether to open as
+  // soon as the settings arrive.
+  const pendingAskRef = useRef(null);
+
+  const openWhenLoadedRef = useRef(false);
+
+  const configRef = useRef(null);
+
+  const [askTick, setAskTick] = useState(0);
 
   const online = session === "ready";
 
@@ -250,7 +267,11 @@ export default function WidgetApp() {
 
         setConfig(settings);
 
-        if (START_OPEN) openWidget(settings);
+        configRef.current = settings;
+
+        if (START_OPEN || openWhenLoadedRef.current) {
+          openWidget(settings);
+        }
 
       })
       .catch(() => {
@@ -273,6 +294,65 @@ export default function WidgetApp() {
     // widget is placed on the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+
+  // ========================================
+  // 2b. REQUESTS FROM THE PAGE
+  // ========================================
+  // "Chat with us" buttons on the business's site
+  // (CoreStoreWidget.open / .ask). The question is
+  // sent once the conversation is ready and the
+  // assistant is not mid-answer.
+
+  useEffect(() => {
+
+    const stop = onParentRequest((request) => {
+
+      if (request.type === "ask") {
+
+        const question = request.question.trim().slice(0, 2000);
+
+        if (question) pendingAskRef.current = question;
+
+      }
+
+      if (configRef.current) {
+        openWidget(configRef.current);
+      } else {
+        openWhenLoadedRef.current = true;
+      }
+
+      setAskTick((tick) => tick + 1);
+
+    });
+
+    // Now the loader may deliver what it held.
+    announceReady();
+
+    return stop;
+
+    // Registered once; openWidget reaches state
+    // through refs and setters only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+
+  useEffect(() => {
+
+    if (online && !busy && pendingAskRef.current) {
+
+      const question = pendingAskRef.current;
+
+      pendingAskRef.current = null;
+
+      handleSend(question);
+
+    }
+
+    // handleSend is recreated each render; what
+    // matters is a ready, idle conversation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askTick, online, busy]);
 
 
   // ========================================
@@ -307,9 +387,11 @@ export default function WidgetApp() {
   // 4. SEND A QUESTION
   // ========================================
 
-  async function handleSend() {
+  // Sends the box's text, or a question handed in
+  // (a suggestion, or a request from the page).
+  async function handleSend(text = input) {
 
-    const question = input.trim();
+    const question = String(text ?? "").trim();
 
     if (
       !question ||
@@ -587,7 +669,7 @@ export default function WidgetApp() {
               <ChatInput
                 value={input}
                 onChange={setInput}
-                onSubmit={handleSend}
+                onSubmit={() => handleSend()}
                 busy={busy}
                 disabled={!online}
                 inputRef={inputRef}

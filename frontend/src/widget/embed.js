@@ -118,6 +118,69 @@ if (!FRAMED) {
 }
 
 
+// Tells the loader the widget is listening, so
+// requests it has been holding (an ask() made
+// before the frame was ready) are delivered. Sent
+// once the request listener below is in place, in
+// a frame on any site: it discloses nothing.
+
+export function announceReady() {
+
+  if (FRAMED) {
+
+    window.parent.postMessage(
+      { source: "corestore-widget", type: "ready" },
+      "*"
+    );
+
+  }
+
+}
+
+
+// The embedding page may ask the assistant to open,
+// or to open and send a question (a "Chat with us"
+// button, or the try-it buttons on CoreStore's own
+// front page). Only the page the frame is in, and
+// only once its origin is known, is listened to.
+// The question is the visitor's own text, treated
+// like anything typed into the box.
+
+export function onParentRequest(handler) {
+
+  function listen(event) {
+
+    if (
+      event.source !== window.parent ||
+      event.origin !== parentOrigin ||
+      parentOrigin === UNKNOWN_ORIGIN ||
+      event.data?.source !== "corestore-embed"
+    ) {
+      return;
+    }
+
+    if (event.data.type === "open") {
+
+      handler({ type: "open" });
+
+    } else if (
+      event.data.type === "ask" &&
+      typeof event.data.question === "string"
+    ) {
+
+      handler({ type: "ask", question: event.data.question });
+
+    }
+
+  }
+
+  window.addEventListener("message", listen);
+
+  return () => window.removeEventListener("message", listen);
+
+}
+
+
 // Tell the embedding page to resize or hide the
 // frame. Sent to that page only.
 

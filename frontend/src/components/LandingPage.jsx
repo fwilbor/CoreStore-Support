@@ -15,6 +15,8 @@ import {
   Check,
   Code2,
   Handshake,
+  Info,
+  MessageCircle,
   ShieldCheck,
   UserRoundPlus,
 } from "lucide-react";
@@ -25,13 +27,65 @@ import { useTheme } from "../theme";
 
 import {
   FEATURES,
+  PILOT_NOTE,
   PLANS,
   PRICING_NOTE,
   QUESTIONS,
   STEPS,
+  TRY_IT,
 } from "../content/landing";
 
 import "../Landing.css";
+
+
+// The real assistant, on this page, for CoreStore's
+// own business (the deployment's default). The same
+// loader a customer pastes into their website.
+
+const DEMO_BUSINESS = "default";
+
+function placeWidget() {
+
+  if (document.querySelector("script[data-corestore-demo]")) return;
+
+  const script = document.createElement("script");
+
+  script.src = "/widget.js";
+
+  script.async = true;
+
+  script.dataset.business = DEMO_BUSINESS;
+
+  script.dataset.corestoreDemo = "";
+
+  document.body.appendChild(script);
+
+}
+
+// Opens the assistant and, given a question, sends
+// it. If the widget could not load (the API is
+// down, or this address is not listed for the
+// business), the full customer page stands in.
+
+function askAssistant(question) {
+
+  const widget = window.CoreStoreWidget;
+
+  if (widget && widget.available !== false) {
+
+    if (question) {
+      widget.ask(question);
+    } else {
+      widget.open();
+    }
+
+    return;
+
+  }
+
+  window.location.assign("/chat");
+
+}
 
 
 const ICONS = {
@@ -46,6 +100,7 @@ const ICONS = {
 const SECTIONS = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#features", label: "What you get" },
+  { href: "#try-it", label: "Try it" },
   { href: "#pricing", label: "Pricing" },
   { href: "#questions", label: "Questions" },
 ];
@@ -102,6 +157,21 @@ function ChatPreview() {
 
       </div>
 
+      <figcaption className="lp-preview-caption">
+
+        <span>An example. The real assistant is on this page.</span>
+
+        <button
+          type="button"
+          className="lp-try-button"
+          onClick={() => askAssistant()}
+        >
+          <MessageCircle size={16} aria-hidden="true" />
+          Try it live
+        </button>
+
+      </figcaption>
+
     </figure>
 
   );
@@ -118,6 +188,8 @@ export default function LandingPage() {
     document.title =
       "CoreStore AI | An AI assistant for your website " +
       "that captures leads";
+
+    placeWidget();
 
   }, []);
 
@@ -158,9 +230,14 @@ export default function LandingPage() {
                 <ArrowRight size={18} aria-hidden="true" />
               </a>
 
-              <a className="lp-button lp-button--quiet lp-button--large" href="#how-it-works">
-                See how it works
-              </a>
+              <button
+                type="button"
+                className="lp-button lp-button--quiet lp-button--large"
+                onClick={() => askAssistant()}
+              >
+                <MessageCircle size={18} aria-hidden="true" />
+                Try it live
+              </button>
 
             </div>
 
@@ -249,6 +326,69 @@ export default function LandingPage() {
             })}
 
           </ul>
+
+        </section>
+
+        {/* ---------- TRY IT YOURSELF ---------- */}
+
+        <section
+          id="try-it"
+          className="lp-section"
+          aria-labelledby="try-title"
+        >
+
+          <p className="lp-eyebrow">Try it yourself</p>
+
+          <h2 id="try-title">Don't take our word for it</h2>
+
+          <p className="lp-section-note">
+            The assistant in the corner of this page is the real
+            product, running for CoreStore itself. Press a button
+            to put a claim to the test; the question is sent for
+            you.
+          </p>
+
+          <div className="lp-try">
+
+            <ul className="lp-try-list">
+
+              {TRY_IT.map((item) => (
+
+                <li key={item.claim} className="lp-try-item">
+
+                  <h3>{item.claim}</h3>
+
+                  <p>{item.detail}</p>
+
+                  <button
+                    type="button"
+                    className="lp-try-button"
+                    onClick={() => askAssistant(item.question)}
+                  >
+                    <MessageCircle size={16} aria-hidden="true" />
+                    <span>Ask: <q>{item.question}</q></span>
+                  </button>
+
+                </li>
+
+              ))}
+
+            </ul>
+
+            <aside className="lp-pilot-note" aria-labelledby="pilot-title">
+
+              <h3 id="pilot-title">
+                <Info size={18} aria-hidden="true" />
+                {PILOT_NOTE.title}
+              </h3>
+
+              {PILOT_NOTE.paragraphs.map((paragraph) => (
+                <p key={paragraph.slice(0, 40)}>{paragraph}</p>
+              ))}
+
+            </aside>
+
+          </div>
 
         </section>
 

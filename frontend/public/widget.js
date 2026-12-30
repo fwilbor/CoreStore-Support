@@ -131,6 +131,59 @@
   }
 
 
+  // The page may open the assistant itself, for
+  // example from a "Chat with us" button:
+  //
+  //   window.CoreStoreWidget.open()
+  //   window.CoreStoreWidget.ask("Do you repair flat roofs?")
+  //
+  // ask() opens the assistant and sends the question
+  // for the visitor. Requests made before the frame
+  // is ready are kept and sent once it is.
+  // CoreStoreWidget.available becomes false when the
+  // assistant cannot be shown on this website.
+
+  var ready = false;
+
+  var queued = [];
+
+  function tell(message) {
+
+    if (ready && frame.contentWindow) {
+
+      frame.contentWindow.postMessage(message, home);
+
+    } else {
+
+      queued.push(message);
+
+    }
+
+  }
+
+  window.CoreStoreWidget = {
+
+    available: true,
+
+    open: function () {
+
+      tell({ source: "corestore-embed", type: "open" });
+
+    },
+
+    ask: function (question) {
+
+      tell({
+        source: "corestore-embed",
+        type: "ask",
+        question: String(question || "").slice(0, 2000)
+      });
+
+    }
+
+  };
+
+
   window.addEventListener("message", function (event) {
 
     // Only our own frame, only from CoreStore.
@@ -149,6 +202,12 @@
 
       hello();
 
+      ready = true;
+
+      while (queued.length) {
+        tell(queued.shift());
+      }
+
     } else if (message.type === "open" || message.type === "close") {
 
       open = message.type === "open";
@@ -160,6 +219,8 @@
       // Not set up for this website: show nothing,
       // and tell whoever is installing it why.
       frame.style.display = "none";
+
+      window.CoreStoreWidget.available = false;
 
       console.warn(
         "CoreStore widget: the assistant could not be shown on " +
