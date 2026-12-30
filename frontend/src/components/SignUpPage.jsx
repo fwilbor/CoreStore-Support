@@ -122,6 +122,18 @@ export default function SignUpPage() {
   // The address the email went to, once sent.
   const [sentTo, setSentTo] = useState("");
 
+  // "Send it again": the same request once more.
+  // The server returns the same business and sends
+  // the email again. One request a minute from the
+  // page; the server allows three an hour.
+  const RESEND_WAIT = 60;
+
+  const lastRequestRef = useRef(null);
+
+  const [resendWait, setResendWait] = useState(0);
+
+  const [resendState, setResendState] = useState("");
+
   const headingRef = useRef(null);
 
   const errorRef = useRef(null);
@@ -144,6 +156,49 @@ export default function SignUpPage() {
     if (error) errorRef.current?.focus();
 
   }, [error]);
+
+  // Counts the resend wait down, a second at a time.
+  useEffect(() => {
+
+    if (resendWait <= 0) return undefined;
+
+    const timer = setTimeout(
+      () => setResendWait((seconds) => seconds - 1),
+      1000
+    );
+
+    return () => clearTimeout(timer);
+
+  }, [resendWait]);
+
+  async function sendAgain() {
+
+    if (!lastRequestRef.current || resendWait > 0) return;
+
+    setResendState("sending");
+
+    try {
+
+      await signUp(lastRequestRef.current);
+
+      setResendState("sent");
+
+      setResendWait(RESEND_WAIT);
+
+    } catch (failure) {
+
+      setResendState(
+        failure.status === 429
+          ? "Too many requests for now. Please try again in an hour, " +
+            "or check your spam folder meanwhile."
+          : "We couldn't send it just now. Please try again in a minute."
+      );
+
+      setResendWait(RESEND_WAIT);
+
+    }
+
+  }
 
   function update(field) {
 
@@ -221,14 +276,20 @@ export default function SignUpPage() {
 
     try {
 
-      await signUp({
+      const request = {
         business_name: form.business_name.trim().replace(/\s+/g, " "),
         industry: form.industry,
         email,
         website: form.website.trim() || null,
         plan: plan || null,
         company: form.company,
-      });
+      };
+
+      await signUp(request);
+
+      lastRequestRef.current = request;
+
+      setResendWait(RESEND_WAIT);
 
       setSentTo(email);
 
@@ -321,11 +382,35 @@ export default function SignUpPage() {
               <p className="lp-plan-followup">{planFollowUp(plan)}</p>
             )}
 
-            <p className="lp-small">
-              Nothing there after a few minutes? Check your spam
-              folder. If it still hasn't arrived, sign up again
-              with the same address and we'll send it again.
-            </p>
+            <div className="lp-resend">
+
+              <p className="lp-small">
+                Nothing there after a few minutes? Check your spam
+                folder, then ask for it again.
+              </p>
+
+              <button
+                type="button"
+                className="lp-button lp-button--quiet"
+                onClick={sendAgain}
+                disabled={resendWait > 0 || resendState === "sending"}
+              >
+                {resendState === "sending"
+                  ? "Sending..."
+                  : resendWait > 0
+                    ? `Send it again (${resendWait}s)`
+                    : "Send it again"}
+              </button>
+
+              <p className="lp-small" role="status">
+                {resendState === "sent"
+                  ? `Sent again to ${sentTo}.`
+                  : resendState && resendState !== "sending"
+                    ? resendState
+                    : ""}
+              </p>
+
+            </div>
 
             <p className="lp-small">
               Already have a CoreStore account with this address?

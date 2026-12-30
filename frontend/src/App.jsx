@@ -526,7 +526,7 @@ export default function App() {
 
       />
 
-      <main className="workspace">
+      <main id="main" className="workspace">
 
         {/* The chat comes first in the page; CSS
             places the business panel beside it on

@@ -1,11 +1,14 @@
+// ==========================================
+// CORESTORE SUPPORT: top bar of the customer page
+// ==========================================
+//
+// The site's shared top bar (SiteNav) with the
+// business's name as the page title, the
+// assistant's status, and "New chat".
 
-import {
-  RotateCcw,
-  Sun,
-  Moon,
-} from "lucide-react";
+import { RotateCcw } from "lucide-react";
 
-import BrandLogo from "./BrandLogo";
+import SiteNav from "./SiteNav";
 
 
 export default function Header({
@@ -21,80 +24,47 @@ export default function Header({
 
   return (
 
-    <header className="app-header">
+    <SiteNav
+      theme={theme}
+      onToggleTheme={onToggleTheme}
+      title={businessName || "Customer support"}
+      brandName={null}
+      links={false}
+    >
 
-      <div className="brand">
+      <span className="connection-status">
 
-        <BrandLogo size="medium" />
+        <span
+          className={
+            online
+              ? "status-dot online"
+              : "status-dot offline"
+          }
+        />
 
-        <div className="brand-copy">
-
-          <span className="brand-eyebrow">
-            CUSTOMER SUPPORT
-          </span>
-
-          <h1>{businessName || "Customer support"}</h1>
-
-          <p>
-            Ask a question or reach the team.
-          </p>
-
-        </div>
-
-      </div>
-
-      <div className="header-actions">
-
-        <span className="connection-status">
-
-          <span
-            className={
-              online
-                ? "status-dot online"
-                : "status-dot offline"
-            }
-          />
-
+        <span className="connection-status-text">
           {online
             ? "Assistant available"
             : "Assistant unavailable"}
-
         </span>
 
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={
-            theme === "dark"
-              ? "Switch to light mode"
-              : "Switch to dark mode"
-          }
-          onClick={onToggleTheme}
-        >
+      </span>
 
-          {theme === "dark"
-            ? <Sun size={19} />
-            : <Moon size={19} />}
+      <button
+        type="button"
+        className="reset-button"
+        onClick={onReset}
+        disabled={busy}
+      >
 
-        </button>
+        <RotateCcw size={16} />
 
-        <button
+        New chat
 
-          type="button"
-          className="reset-button"
-          onClick={onReset}
-          disabled={busy}
+      </button>
 
-        >
+    </SiteNav>
 
-          <RotateCcw size={16} />
-
-          New chat
-
-        </button>
-
-      </div>
-
-    </header>
   );
+
 }

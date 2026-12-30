@@ -31,7 +31,7 @@ import MetricsPanel from "./MetricsPanel";
 
 import AlertsPanel from "./AlertsPanel";
 
-import BrandLogo from "./BrandLogo";
+import SiteNav from "./SiteNav";
 
 import FollowUpTask from "./FollowUpTask";
 
@@ -50,6 +50,8 @@ import TeamSettings from "./TeamSettings";
 import PasswordResetRequest from "./PasswordResetRequest";
 
 import GettingStarted from "./GettingStarted";
+
+import { useTheme } from "../theme";
 
 import { setupSteps } from "./setupSteps";
 
@@ -625,26 +627,18 @@ export default function AdminDashboard() {
   const timezoneRef = useRef(null);
 
 
-  // Restore the existing CoreStore theme
+  // The site's light or dark theme, shared with
+  // every other page.
+  const { theme, toggleTheme } = useTheme();
 
+  // The browser tab names the page, not the site.
   useEffect(() => {
 
-    try {
+    document.title = authorized
+      ? "Business Operations Center | CoreStore AI"
+      : "Sign in | CoreStore AI";
 
-      const savedTheme =
-        localStorage.getItem("corestore-theme");
-
-      document.documentElement.dataset.theme =
-        savedTheme === "light" ? "light" : "dark";
-
-    } catch {
-
-      document.documentElement.dataset.theme =
-        "dark";
-
-    }
-
-  }, []);
+  }, [authorized]);
 
 
   // Confirm an invitation link, once.
@@ -3497,34 +3491,16 @@ export default function AdminDashboard() {
 
   return (
 
-    <main className="admin-workspace">
+    <>
 
+    <SiteNav
+      theme={theme}
+      onToggleTheme={toggleTheme}
+      title="Business Operations Center"
+      links={false}
+    />
 
-      {/* Official CoreStore branding */}
-
-      <header className="admin-header">
-
-        <BrandLogo size="medium" />
-
-        <div>
-
-          <span className="section-eyebrow">
-
-            CORESTORE AI
-
-          </span>
-
-          <h1>Business Operations Center</h1>
-
-          <p>
-
-            The Core of Your Business, Powered by AI.
-
-          </p>
-
-        </div>
-
-      </header>
+    <main id="main" className="admin-workspace">
 
 
       {/* Error feedback */}
@@ -4248,6 +4224,8 @@ export default function AdminDashboard() {
       </footer>
 
     </main>
+
+    </>
 
   );
 

@@ -41,60 +41,31 @@
 }
 
 
-/* HEADER */
-
-.app-header {
-  background:
-    linear-gradient(
-      110deg,
-      #252d35,
-      #141b23
-    );
-
-  color: #f5f8fc;
-
-  border-bottom: 1px solid #394754;
-
-  padding: 18px 32px;
-
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: 24px;
-}
-
-.brand,
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.brand-eyebrow {
-  color: #79d4fa;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 2.5px;
-}
-
-.brand h1 {
-  font-size: 27px;
-  letter-spacing: -0.7px;
-  margin: 4px 0;
-}
-
-.brand p {
-  font-size: 12px;
-  color: #b1c0cc;
-}
+/* HEADER: the site's shared top bar (SiteNav,
+   styled in Landing.css) with the assistant's
+   status and "New chat". */
 
 .connection-status {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #c8cfd6;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+
+  /* The dot alone; the words stay for screen readers. */
+  .connection-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
 }
 
 .status-dot {
@@ -119,17 +90,25 @@
   justify-content: center;
   gap: 8px;
 
-  background: #ffffff08;
-  color: #f5f8fc;
+  min-height: 40px;
 
-  border: 1px solid #536270;
-  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
 
-  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  padding: 9px 14px;
+
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .icon-button {
-  padding: 10px;
+  width: 40px;
+  padding: 0;
 }
 
 .reset-button:hover:not(:disabled),
@@ -169,8 +148,8 @@
   display: block;
   color: var(--accent);
   font-weight: 600;
-  font-size: 10px;
-  letter-spacing: 1.3px;
+  font-size: 12px;
+  letter-spacing: 1.2px;
   margin-bottom: 8px;
 }
 
@@ -204,7 +183,7 @@
 
 .industry {
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   margin-top: 6px;
 }
@@ -260,7 +239,7 @@
   background: var(--surface-alt);
   color: var(--muted);
 
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -283,7 +262,7 @@
 .sidebar-branding span {
   display: block;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .sidebar-branding strong {
@@ -296,7 +275,7 @@
 /* CHAT PANEL */
 
 .chat-panel {
-  height: calc(100dvh - 210px);
+  height: calc(100dvh - 200px);
   min-height: 620px;
 
   display: flex;
@@ -335,7 +314,7 @@
 
 .chat-heading p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 5px;
 }
 
@@ -398,7 +377,7 @@
   display: block;
 
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 
   margin-bottom: 8px;
@@ -443,7 +422,7 @@
   color: #dfb76a;
 
   border-radius: 9px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 [data-theme="light"] .escalation-notice {
@@ -452,7 +431,7 @@
 
 .message-sources {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 12px;
 }
 
@@ -483,9 +462,10 @@
   border: 1px solid #279fdb55;
   border-radius: 20px;
 
+  min-height: 40px;
   padding: 9px 14px;
 
-  font-size: 12px;
+  font-size: 13px;
   transition: background 150ms;
 }
 
@@ -557,7 +537,7 @@
   margin-top: 10px;
 
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 
@@ -605,13 +585,17 @@
 }
 
 .error-notice button {
+  min-height: 40px;
+
   background: var(--surface);
   color: var(--text);
 
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 8px;
 
-  padding: 8px 12px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
 }
 
 .spinner {
@@ -636,12 +620,12 @@
   padding: 18px;
 
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .app-footer strong {
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .app-footer p {
@@ -656,11 +640,6 @@
   .workspace {
     grid-template-columns: 1fr;
     padding: 16px;
-  }
-
-  .app-header {
-    flex-wrap: wrap;
-    padding: 18px;
   }
 
   /* One column: the chat first, then the business
@@ -728,7 +707,7 @@
 
   .business-details-title span {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .business-details-chevron {
@@ -758,23 +737,6 @@
     height: 58px;
   }
 
-  .brand h1 {
-    font-size: 20px;
-  }
-
-  .brand p {
-    font-size: 10px;
-  }
-
-  .brand-eyebrow {
-    font-size: 9px;
-  }
-
-  .header-actions {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
   .chat-heading,
   .chat-controls,
   .chat-messages {
@@ -786,7 +748,7 @@
   }
 
   .chat-heading .section-eyebrow {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .message-content {
@@ -799,7 +761,7 @@
   }
 
   .input-footer {
-    font-size: 10px;
+    font-size: 12px;
   }
 
 }
@@ -881,7 +843,7 @@
 .contact-form-panel .field-error,
 .contact-form-panel .form-error {
   color: #f2a5a5;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 [data-theme="light"] .contact-form-panel .field-error,
@@ -893,7 +855,7 @@
   flex-direction: row;
   align-items: flex-start;
   gap: 10px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -914,10 +876,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 40px;
   border-radius: 8px;
   padding: 9px 14px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .contact-action {
@@ -960,9 +922,9 @@
 
 .admin-workspace {
   width: min(1440px, 100%);
-  min-height: 100dvh;
+  min-height: calc(100dvh - 65px);
   margin: 0 auto;
-  padding: 32px;
+  padding: 24px 32px 32px;
 
   display: flex;
   flex-direction: column;
@@ -973,59 +935,11 @@
 
 
 /* ==========================================
-   2. BRANDED ADMINISTRATOR HEADER
-   ========================================== */
-
-.admin-header {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-
-  padding: 28px;
-
-  background: linear-gradient(
-    115deg,
-    #252d35,
-    #141b23
-  );
-
-  color: #f5f8fc;
-
-  border: 1px solid #394754;
-  border-radius: 18px;
-
-  box-shadow: 0 10px 30px var(--shadow);
-}
-
-.admin-header > div {
-  min-width: 0;
-}
-
-.admin-header .section-eyebrow {
-  color: var(--core-ice);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2.5px;
-}
-
-.admin-header h1 {
-  font-size: clamp(22px, 3vw, 32px);
-  font-weight: 700;
-  letter-spacing: -0.8px;
-  line-height: 1.2;
-}
-
-.admin-header p {
-  color: #a9bac8;
-  font-size: 13px;
-  line-height: 1.6;
-  margin-top: 8px;
-}
-
-.admin-header .brand-logo {
-  border: 1px solid #536270;
-  box-shadow: 0 0 24px #279fdb20;
-}
+   2. HEADER
+   ==========================================
+   The site's shared top bar (SiteNav, styled in
+   Landing.css) with "Business Operations Center"
+   as the page title. */
 
 
 /* ==========================================
@@ -1047,14 +961,14 @@
 
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 
   background: var(--surface);
 
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 18px;
 
-  padding: 36px;
+  padding: 32px;
 
   box-shadow: 0 15px 50px var(--shadow);
 }
@@ -1065,7 +979,7 @@
 }
 
 .admin-login-form h2 {
-  font-size: 25px;
+  font-size: 28px;
   letter-spacing: -0.5px;
 }
 
@@ -1083,9 +997,12 @@
 }
 
 .admin-text-button {
+  display: inline-flex;
+  align-items: center;
   align-self: flex-start;
-  margin-top: -10px;
-  padding: 2px 0;
+  min-height: 40px;
+  margin-top: -18px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--accent);
@@ -1105,6 +1022,8 @@
 }
 
 .admin-signup-link a {
+  display: inline-block;
+  padding: 10px 0;
   color: var(--accent);
 }
 
@@ -1124,6 +1043,7 @@
 }
 
 .admin-signin-methods button {
+  min-height: 40px;
   padding: 8px 10px;
   border: 0;
   border-radius: 7px;
@@ -1183,7 +1103,7 @@
 
 .admin-login-form > p:last-child {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 
@@ -1931,13 +1851,14 @@
   border-top: 1px solid var(--border);
 
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .admin-footer a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 40px;
 
   color: var(--accent);
 
@@ -1990,29 +1911,6 @@
   .admin-workspace {
     padding: 14px;
     gap: 18px;
-  }
-
-  .admin-header {
-    padding: 18px;
-    gap: 12px;
-  }
-
-  .admin-header .brand-logo {
-    width: 52px;
-    height: 52px;
-  }
-
-  .admin-header h1 {
-    font-size: 20px;
-  }
-
-  .admin-header .section-eyebrow {
-    font-size: 9px;
-    letter-spacing: 1.5px;
-  }
-
-  .admin-header p {
-    font-size: 10px;
   }
 
   .admin-login {
@@ -2897,12 +2795,15 @@
 }
 
 .deletion-request-link {
-  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 10px;
   border: 0;
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   text-decoration: underline;
   cursor: pointer;
 }
