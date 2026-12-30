@@ -80,6 +80,18 @@ class SignUpRequest(BaseModel):
     # https://www.example.com.
     website: str | None = Field(default=None, max_length=200)
 
+    # Optional. The plan chosen on the front page or
+    # the form ("starter", "assisted"). An identifier
+    # only: the names and prices are the page's, so a
+    # new plan there needs no change here. Kept with
+    # the business (migration 017) as a preference,
+    # not a subscription.
+    plan: str | None = Field(
+        default=None,
+        max_length=40,
+        pattern=r"^[a-z][a-z0-9-]*$"
+    )
+
     # Left empty by people. Form-filling programs
     # fill every field.
     company: str | None = Field(default=None, max_length=200)
@@ -175,7 +187,8 @@ def sign_up(payload: SignUpRequest, request: Request):
             name,
             payload.industry.strip(),
             email,
-            website_origin(payload.website)
+            website_origin(payload.website),
+            payload.plan
         )
 
     except Exception as error:

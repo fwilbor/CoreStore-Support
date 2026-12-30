@@ -1,19 +1,19 @@
-
 {
   "business_name": "CoreStore AI",
-  "industry": "Artificial Intelligence and Technology",
-  "description": "An AI business solutions company focused on helping small businesses improve productivity, customer engagement and operational efficiency.",
+  "industry": "AI customer assistants for small businesses",
+  "description": "CoreStore AI puts an AI assistant on a small business's website. It answers visitors' questions from information the business approves, captures leads and callback requests with the visitor's permission, and hands anything else to a person.",
   "products_and_services": [
-    "AI customer support",
-    "AI voice assistants",
-    "Lead management and customer engagement",
-    "AI marketing and content creation",
-    "Intelligent business automation"
+    "AI assistant for your website, day and night",
+    "Lead and callback capture with the visitor's consent",
+    "Hand-off to a person, with the conversation attached",
+    "Email alerts and follow-up tasks for every lead",
+    "Owner dashboard with leads, requests and unanswered questions",
+    "Assisted set-up: profile, first articles and the install done with you"
   ],
-  "business_hours": "Not specified",
+  "business_hours": "",
   "contact_email": null,
-  "website": "https://corestoreai.com",
-  "pricing_policy": "Pricing must be confirmed by a business representative.",
+  "website": "https://www.corestoreai.com",
+  "pricing_policy": "Pilot pricing is shown at www.corestoreai.com and confirmed with each business before anything is charged. Do not quote other figures.",
   "tone": "Professional, friendly, knowledgeable and concise",
   "escalation_policy": "Refer questions requiring confirmation to a human business representative."
 }

@@ -3310,6 +3310,7 @@ export default function AdminDashboard() {
               sightings: widgetSightings,
               isOwner: profile?.role === "owner",
             })}
+            requestedPlan={installSettings?.requested_plan ?? null}
             onGo={goToSetupStep}
           />
 

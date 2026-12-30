@@ -123,7 +123,7 @@ def test_migrations_and_security_rules(psql):
 
     migrations = migration_files()
 
-    assert len(migrations) >= 16
+    assert len(migrations) >= 17
 
     # Every migration applies cleanly, in order. A
     # migration that rewrites existing rows can have

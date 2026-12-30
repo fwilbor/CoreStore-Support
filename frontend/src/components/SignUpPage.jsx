@@ -19,9 +19,45 @@ import { useTheme } from "../theme";
 
 import { signUp } from "../services/api";
 
-import { INDUSTRIES } from "../content/landing";
+import { INDUSTRIES, PLANS } from "../content/landing";
 
 import "../Landing.css";
+
+
+const money = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
+
+// A plan button on the front page brings the
+// visitor here as /signup?plan=<id>. Only a plan
+// the page knows is pre-selected.
+function planFromAddress() {
+
+  const wanted = new URLSearchParams(window.location.search).get("plan");
+
+  return PLANS.some((plan) => plan.id === wanted) ? wanted : "";
+
+}
+
+// What the "check your email" page says about the
+// plan, so the choice is acknowledged at once.
+function planFollowUp(planId) {
+
+  const plan = PLANS.find((candidate) => candidate.id === planId);
+
+  if (!plan) return null;
+
+  if (plan.id === "assisted") {
+    return `You chose the ${plan.name} plan, so a CoreStore specialist ` +
+      "will get in touch to set up your assistant with you.";
+  }
+
+  return `You chose the ${plan.name} plan. We'll confirm it with you ` +
+    "before anything is charged.";
+
+}
 
 
 // Server field names -> plain wording.
@@ -73,6 +109,9 @@ export default function SignUpPage() {
     website: "",
     company: "",
   });
+
+  // "starter", "assisted" or "" (not sure yet).
+  const [plan, setPlan] = useState(planFromAddress);
 
   const [problems, setProblems] = useState({});
 
@@ -187,6 +226,7 @@ export default function SignUpPage() {
         industry: form.industry,
         email,
         website: form.website.trim() || null,
+        plan: plan || null,
         company: form.company,
       });
 
@@ -276,6 +316,10 @@ export default function SignUpPage() {
               <li>Choose a password.</li>
               <li>Follow the checklist on your dashboard to set up your assistant.</li>
             </ol>
+
+            {planFollowUp(plan) && (
+              <p className="lp-plan-followup">{planFollowUp(plan)}</p>
+            )}
 
             <p className="lp-small">
               Nothing there after a few minutes? Check your spam
@@ -420,6 +464,67 @@ export default function SignUpPage() {
                 Where the assistant will live. You can add it later.
               </p>
             )}
+
+            <fieldset className="lp-plan-choice" disabled={busy}>
+
+              <legend>
+                Plan <span className="lp-optional">(you can change this later)</span>
+              </legend>
+
+              {PLANS.map((option) => (
+
+                <label
+                  key={option.id}
+                  className={
+                    plan === option.id
+                      ? "lp-plan-option lp-plan-option--selected"
+                      : "lp-plan-option"
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="plan"
+                    value={option.id}
+                    checked={plan === option.id}
+                    onChange={() => setPlan(option.id)}
+                  />
+                  <span className="lp-plan-option-text">
+                    <strong>{option.name}</strong>
+                    <span>
+                      {money.format(option.monthly)} a month, plus a
+                      one-time {money.format(option.setup)} setup
+                    </span>
+                  </span>
+                </label>
+
+              ))}
+
+              <label
+                className={
+                  plan === ""
+                    ? "lp-plan-option lp-plan-option--selected"
+                    : "lp-plan-option"
+                }
+              >
+                <input
+                  type="radio"
+                  name="plan"
+                  value=""
+                  checked={plan === ""}
+                  onChange={() => setPlan("")}
+                />
+                <span className="lp-plan-option-text">
+                  <strong>Not sure yet</strong>
+                  <span>We'll help you choose once you've tried it.</span>
+                </span>
+              </label>
+
+              <p className="lp-hint">
+                Nothing is charged at sign-up. We confirm your plan
+                with you before billing starts.
+              </p>
+
+            </fieldset>
 
             {/* Left empty by people. Programs that fill
                 every field give themselves away. */}

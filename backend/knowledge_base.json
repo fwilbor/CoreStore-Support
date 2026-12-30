@@ -1,112 +1,146 @@
-
 {
   "business_name": "CoreStore AI",
-  "version": "1.0",
+  "version": "2.0",
   "documents": [
     {
       "id": "KB001",
       "category": "services",
-      "title": "CoreStore Support",
+      "title": "What CoreStore AI does",
       "keywords": [
-        "support",
-        "chatbot",
-        "customer",
-        "service",
         "assistant",
-        "chat"
+        "chat",
+        "chatbot",
+        "support",
+        "customer",
+        "website",
+        "what",
+        "product"
       ],
-      "content": "CoreStore Support is an AI customer service solution currently in development. It is designed to answer business-specific questions and identify inquiries requiring human assistance."
+      "content": "CoreStore AI is an AI assistant for a small business's website. It answers visitors' questions around the clock using only the information the business approves: services, prices, hours and policies published as articles. When a visitor wants a quote or a callback it collects their details with their permission and emails the business. When it doesn't know an answer it says so and offers to put the visitor in touch with a person."
     },
     {
       "id": "KB002",
       "category": "services",
-      "title": "CoreStore Voice",
-      "keywords": [
-        "voice",
-        "phone",
-        "call",
-        "receptionist"
-      ],
-      "content": "CoreStore Voice is a planned solution designed to help businesses manage telephone inquiries using artificial intelligence. Commercial availability has not been established."
-    },
-    {
-      "id": "KB003",
-      "category": "services",
-      "title": "CoreStore Connect",
+      "title": "Leads, callbacks and hand-off to a person",
       "keywords": [
         "lead",
         "leads",
-        "sales",
-        "follow-up",
-        "prospect",
-        "crm"
+        "callback",
+        "quote",
+        "consultation",
+        "human",
+        "person",
+        "ticket",
+        "follow-up"
       ],
-      "content": "CoreStore Connect is a planned customer engagement solution focused on lead management and customer follow-up."
+      "content": "When a visitor asks for a quote, a consultation or a callback, the assistant asks only for what is missing, shows a summary and asks the visitor's permission before sending it to the business. The business is emailed and a follow-up task with a due time is created. Anyone can ask for a person at any time: the request reaches the business as a support ticket, with the conversation attached if the visitor chooses. The assistant never books appointments or takes payments itself."
+    },
+    {
+      "id": "KB003",
+      "category": "onboarding",
+      "title": "Installing it on a website",
+      "keywords": [
+        "install",
+        "installation",
+        "embed",
+        "code",
+        "wordpress",
+        "wix",
+        "squarespace",
+        "shopify",
+        "godaddy",
+        "webflow",
+        "website builder"
+      ],
+      "content": "Installation is one line of code pasted into the website builder's custom-code or footer setting. The dashboard gives step-by-step instructions for WordPress, Wix, Squarespace, Shopify, GoDaddy Website Builder, Webflow and other sites, and shows when the chat button has been seen on the site. The assistant appears only on websites the business lists."
     },
     {
       "id": "KB004",
-      "category": "services",
-      "title": "CoreStore Content",
+      "category": "onboarding",
+      "title": "Getting started",
       "keywords": [
-        "marketing",
-        "content",
-        "social",
-        "advertising"
+        "start",
+        "sign up",
+        "signup",
+        "account",
+        "setup",
+        "set up",
+        "onboarding",
+        "checklist",
+        "how long"
       ],
-      "content": "CoreStore Content is a planned AI marketing solution focused on helping businesses create and manage marketing content."
+      "content": "A business creates its account at www.corestoreai.com/signup with its name, industry and an email address, and receives a link to choose a password. A guided checklist in the dashboard then walks through the business profile, hours, the first three knowledge articles, trying the assistant, and the install. Most owners finish in under an hour. The Assisted plan includes a set-up session where CoreStore does this with the owner."
     },
     {
       "id": "KB005",
       "category": "services",
-      "title": "CoreStore Agent",
+      "title": "The owner dashboard",
       "keywords": [
-        "agent",
-        "automation",
-        "workflow",
-        "productivity"
+        "dashboard",
+        "alerts",
+        "email",
+        "notification",
+        "team",
+        "roles",
+        "knowledge",
+        "articles",
+        "unanswered",
+        "gaps"
       ],
-      "content": "CoreStore Agent is a planned business automation solution designed to assist with repetitive workflows."
+      "content": "The dashboard lists every lead and support request with its status, the follow-up tasks due, and the questions the assistant could not answer so the business can add the missing article. Owners choose who is emailed about new leads, invite team members with owner, administrator or agent roles, and write, publish and review knowledge articles. Each business sees only its own information."
     },
     {
       "id": "KB006",
       "category": "pricing",
-      "title": "Pricing Policy",
+      "title": "Pricing",
       "keywords": [
         "price",
         "pricing",
         "cost",
-        "quote",
+        "plan",
+        "plans",
         "subscription",
-        "fee"
+        "fee",
+        "setup fee",
+        "charge",
+        "free"
       ],
-      "content": "Commercial pricing has not been finalized. All pricing inquiries must be referred to a business representative."
+      "content": "CoreStore AI is in a commercial pilot. The current pilot prices are published at www.corestoreai.com: a Starter plan where the owner sets up the assistant with the guided checklist, and an Assisted plan where CoreStore sets it up with the owner. Each has a monthly fee plus a one-time setup fee. Nothing is charged at sign-up; the pilot plan is agreed with each business before billing starts. AI usage is included within a daily allowance that covers normal use for a small business. Exact figures should be confirmed by a CoreStore representative."
     },
     {
       "id": "KB007",
-      "category": "onboarding",
-      "title": "Business Discovery",
+      "category": "privacy",
+      "title": "Privacy and customer data",
       "keywords": [
-        "onboarding",
-        "implementation",
-        "consultation",
-        "setup",
-        "discovery",
-        "start"
+        "privacy",
+        "data",
+        "consent",
+        "permission",
+        "delete",
+        "deletion",
+        "retention",
+        "secure",
+        "security",
+        "gdpr"
       ],
-      "content": "The proposed CoreStore AI onboarding process begins by identifying business challenges, evaluating workflows, selecting appropriate AI solutions and establishing measurable objectives."
+      "content": "Visitors are told what is collected and the assistant asks their permission before taking any contact details. Marketing consent is separate and off by default. Each business's information is kept apart from every other business's. Businesses set how long records are kept, and a visitor can ask for their details to be deleted from the chat page. The full privacy notice is at www.corestoreai.com/privacy."
     },
     {
       "id": "KB008",
       "category": "privacy",
-      "title": "Responsible AI",
+      "title": "What the assistant will not do",
       "keywords": [
-        "privacy",
-        "security",
         "password",
-        "data",
-        "confidential"
+        "card",
+        "payment",
+        "confidential",
+        "make up",
+        "invent",
+        "accurate",
+        "hallucinate",
+        "limits"
       ],
-      "content": "CoreStore Support should not request passwords, payment card information or confidential personal information. Production data privacy policies are still under development."
+      "content": "The assistant never asks for passwords, payment card numbers or other confidential personal information. It does not invent prices, availability or promises: if the answer is not in the business's published information it says it doesn't know and offers to pass the question to a person. It does not offer voice or telephone answering, marketing content, or CRM integrations; these are not part of the current product."
     }
   ]
 }

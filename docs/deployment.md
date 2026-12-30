@@ -36,7 +36,7 @@ Never copy a production secret into a `.env` file on a laptop, and never put any
 ## 3. Set up the production database
 
 1. Create a new Supabase project.
-2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `016`.
+2. In the SQL Editor, run every file in `backend/migrations/` in order, `001` to `017`.
 3. **Authentication → Sign In / Providers:** turn off public sign-ups. Keep email confirmation on. (CoreStore's own sign-up page does not need them: the backend creates accounts through Supabase's admin API.)
 4. **Authentication → URL Configuration:** set the site address to the dashboard's address and add `https://<dashboard address>/admin` to the redirect addresses. Invitation links and password reset links both return there; a link to any other address is refused by Supabase.
 5. Business owners create their own businesses at `/signup` once the site is up. For a business set up by hand (for example the deployment's default business), create the owner's account under **Authentication → Users** and link it with the SQL in the README. Everyone else is invited from the Team tab.
@@ -262,4 +262,4 @@ What was actually set up, so the next person can find it. No secrets here: they 
 
 Render redeploys every service on each push to `main`. Render's hop count for `X-Forwarded-For` is not documented, so `CORESTORE_TRUSTED_PROXIES=1` should be confirmed with the test in section 5 of the runbooks before the pilot.
 
-Migrations 001 to 016 are applied. Still to do on this deployment: set Supabase's site URL and redirect addresses to `https://www.corestoreai.com` and `.../admin`; set up custom SMTP in Supabase; a real sign-up and a real alert email end to end; the restore drill against the real database.
+Migrations 001 to 016 are applied; 017 (the plan chosen at sign-up) is written and must be run before the next deploy of the API, or sign-ups will fail with "couldn't create your account" (the API calls the five-argument `sign_up_business`). Still to do on this deployment: set Supabase's site URL and redirect addresses to `https://www.corestoreai.com` and `.../admin`; set up custom SMTP in Supabase; a real sign-up and a real alert email end to end; the restore drill against the real database.

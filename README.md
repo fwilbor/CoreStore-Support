@@ -49,7 +49,7 @@ CoreStore Support is designed to address these challenges through a centralized 
 
 - One deployment serves many businesses; each sees only its own data, enforced by the API and by row-level security in Postgres.
 - Rate limits and a daily AI allowance shared across processes, a production settings check that refuses to start with unsafe settings, a bundle check for leaked secrets, a backup restore drill, and CI on every push.
-- 827 automated backend tests, including about 500 checks run against a real Postgres with every migration applied.
+- 832 automated backend tests, including about 500 checks run against a real Postgres with every migration applied.
 
 The front page at `/` explains the product and shows pilot pricing (placeholders in `frontend/src/content/landing.js`).
 
@@ -219,7 +219,7 @@ From the backend directory with the Python virtual environment activated:
 python -m pytest -q
 ```
 
-Current result: 827 passed.
+Current result: 832 passed.
 
 - The API tests use mocked OpenAI and Supabase, so they never reach the real services.
 - `test_database_security.py` runs every migration on a temporary local Postgres and checks tenant isolation, role permissions and knowledge versioning. It needs the Postgres command-line tools (`initdb`, `pg_ctl`, `psql`) and is skipped when they aren't installed.

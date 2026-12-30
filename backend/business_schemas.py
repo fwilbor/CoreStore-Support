@@ -1020,6 +1020,11 @@ class BusinessSettingsResponse(BaseModel):
     # (migration 011)
     currency: str = "USD"
 
+    # The plan chosen at sign-up (migration 017):
+    # "starter", "assisted" or None. A preference
+    # the dashboard shows, not a subscription.
+    requested_plan: str | None = None
+
 
 class WidgetSightingResponse(BaseModel):
     """A website the widget was seen on (migration 015)."""

@@ -25,6 +25,36 @@ import {
   Rocket,
 } from "lucide-react";
 
+import { PLANS } from "../content/landing";
+
+
+// What the guide says about the plan chosen at
+// sign-up (migration 017). The Assisted plan comes
+// with a set-up session, so its owner is told to
+// expect a call rather than left to do it all.
+
+function planNote(requestedPlan) {
+
+  if (!requestedPlan) return null;
+
+  const plan = PLANS.find((candidate) => candidate.id === requestedPlan);
+
+  if (!plan) {
+    return `You chose the "${requestedPlan}" plan when you signed up. ` +
+      "We'll confirm it with you before anything is charged.";
+  }
+
+  if (plan.id === "assisted") {
+    return `You chose the ${plan.name} plan when you signed up, so a ` +
+      "CoreStore specialist will be in touch to set up your assistant " +
+      "with you. You're welcome to start on the steps below meanwhile.";
+  }
+
+  return `You chose the ${plan.name} plan when you signed up. Nothing ` +
+    "is charged until we've confirmed it with you.";
+
+}
+
 
 function storageKey(businessId) {
 
@@ -79,6 +109,8 @@ export default function GettingStarted({
   businessId,
   steps,
   onGo,
+  // "starter", "assisted" or nothing.
+  requestedPlan = null,
 }) {
 
   // The dashboard gives the guide a new key when
@@ -169,6 +201,10 @@ export default function GettingStarted({
                 "answering customers on your own website. Most take " +
                 "a few minutes."}
           </p>
+
+          {!complete && planNote(requestedPlan) && (
+            <p className="setup-plan-note">{planNote(requestedPlan)}</p>
+          )}
 
         </div>
 

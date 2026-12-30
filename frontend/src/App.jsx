@@ -299,11 +299,15 @@ export default function App() {
   // 4. CHAT SCROLLING
   // ========================================
 
+  // Keeps the newest message in view by scrolling
+  // the message list itself, never the page: on a
+  // phone, scrolling the page would jump the
+  // visitor down the screen when the chat loads.
   useEffect(() => {
 
-    bottomRef.current?.scrollIntoView({
-      behavior: "auto",
-    });
+    const list = bottomRef.current?.parentElement;
+
+    if (list) list.scrollTop = list.scrollHeight;
 
   }, [messages, busy]);
 
@@ -524,7 +528,9 @@ export default function App() {
 
       <main className="workspace">
 
-        <BusinessProfile business={business} />
+        {/* The chat comes first in the page; CSS
+            places the business panel beside it on
+            a wide screen and below it on a phone. */}
 
         <section
           className="chat-panel"
@@ -751,6 +757,8 @@ export default function App() {
 
 
         </section>
+
+        <BusinessProfile business={business} />
 
       </main>
 

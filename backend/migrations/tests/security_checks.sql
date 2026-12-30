@@ -3708,6 +3708,53 @@ select test.expect(
     (select count(*) = 4 from public.businesses where created_via = 'signup'),
     'four sign-ups made four businesses'
 );
+
+-- The plan chosen at sign-up (migration 017).
+select test.expect(
+    (select requested_plan is null
+     from public.businesses where slug = 'sunny-side-roofing'),
+    'a sign-up without a plan records none'
+);
+select test.expect(
+    (select created and new_slug = 'plan-picked'
+     from public.sign_up_business(
+         'Plan Picked', 'Retail', 'plan@newbiz.example', null, ' Assisted ')),
+    'a sign-up may name a plan'
+);
+select test.expect(
+    (select requested_plan = 'assisted'
+     from public.businesses where slug = 'plan-picked'),
+    'the plan is kept with the business, tidied to lower case'
+);
+-- (Each call is its own statement: the order in
+-- which "and" evaluates two subqueries is not
+-- promised.)
+select test.expect(
+    (select not created and new_slug = 'plan-picked'
+     from public.sign_up_business(
+         'Plan Picked', 'Retail', 'plan@newbiz.example', null, 'starter')),
+    'signing up again with another plan keeps the business'
+);
+select test.expect(
+    (select requested_plan = 'starter'
+     from public.businesses where slug = 'plan-picked'),
+    'and takes the new plan'
+);
+select test.expect(
+    (select not created
+     from public.sign_up_business(
+         'Plan Picked', 'Retail', 'plan@newbiz.example')),
+    'signing up again without a plan keeps the business'
+);
+select test.expect(
+    (select requested_plan = 'starter'
+     from public.businesses where slug = 'plan-picked'),
+    'and keeps the plan recorded before'
+);
+select test.expect(
+    test.rejected($$select public.sign_up_business('Shop', 'Retail', 'badplan@newbiz.example', null, 'Gold Plan!')$$, '23514'),
+    'a plan that is not an identifier is refused'
+);
 select test.expect(
     test.rejected($$select public.sign_up_business('Shop', 'Retail', 'not-an-address')$$, '23514')
     and test.rejected($$select public.sign_up_business('S', 'Retail', 'short@newbiz.example')$$, '23514')

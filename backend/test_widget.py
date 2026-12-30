@@ -301,6 +301,9 @@ def settings_row(**changes) -> dict:
         "service_areas": ["Austin"],
         "follow_up_hours": {},
         "currency": "USD",
+        # The plan chosen at sign-up (migration 017);
+        # none for a business set up by hand.
+        "requested_plan": None,
         **changes,
     }
 

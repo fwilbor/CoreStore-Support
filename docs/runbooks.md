@@ -146,7 +146,7 @@ It takes a backup, restores it into a throwaway database on your machine, checks
 
 **A sign-up looks like spam.** Nothing can be seen or done with a business until its address is confirmed, and it is deleted by the daily clean-up after 7 days if nobody signs in. To remove one at once: `delete from businesses where slug = '<slug>' and created_via = 'signup'` in the SQL Editor. If sign-ups keep coming, lower `CORESTORE_SIGNUP_LIMIT_PER_HOUR` / `CORESTORE_SIGNUP_LIMIT_PER_DAY`, or set `CORESTORE_SIGNUPS=off` to close the page while you look.
 
-**To see recent sign-ups:** `select name, slug, created_at from businesses where created_via = 'signup' order by created_at desc`.
+**To see recent sign-ups, and which plan each chose:** `select name, slug, industry, requested_plan, created_at from businesses where created_via = 'signup' order by created_at desc`. `requested_plan` is `starter`, `assisted` or empty ("Not sure yet"); an `assisted` sign-up expects a set-up call, so contact them first.
 
 ## 10. Drill and incident record
 

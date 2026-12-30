@@ -143,6 +143,8 @@ def test_sign_up_creates_the_business_and_emails_the_owner(
         "owner_email": "owner@sunnyside.example",
         # Only the website's origin, lower case.
         "site_origin": "https://www.sunnyside.example",
+        # No plan chosen.
+        "plan": None,
     }
 
     assert emails == [("owner@sunnyside.example", "Sunny Side Roofing")]
@@ -184,6 +186,61 @@ def test_spaces_in_the_name_are_tidied(client, store):
     assert arguments["new_name"] == "Sunny Side Roofing"
 
 
+@pytest.mark.parametrize("plan", ["starter", "assisted"])
+def test_the_chosen_plan_is_passed_on(client, store, plan):
+    """A plan button on the front page is not lost."""
+
+    response = client.post(SIGNUP_URL, json=good_request(plan=plan))
+
+    assert response.status_code == 202
+
+    (_, arguments), = store.calls
+
+    assert arguments["plan"] == plan
+
+
+def test_a_database_without_migration_017_still_signs_up(
+    client, store, emails
+):
+    """
+    Until 017 is run the function has four arguments
+    and PostgREST answers PGRST202 to a call with
+    five. The sign-up goes through without the plan
+    rather than failing.
+    """
+
+    class Missing(Exception):
+        code = "PGRST202"
+
+    attempts = []
+
+    original_rpc = store.rpc
+
+    def rpc(name, arguments=None):
+
+        attempts.append(dict(arguments or {}))
+
+        if "plan" in (arguments or {}):
+
+            class Call:
+                def execute(self):
+                    raise Missing()
+
+            return Call()
+
+        return original_rpc(name, arguments)
+
+    store.rpc = rpc
+
+    response = client.post(SIGNUP_URL, json=good_request(plan="assisted"))
+
+    assert response.status_code == 202
+
+    assert [("plan" in attempt) for attempt in attempts] == [True, False]
+
+    assert len(emails) == 1
+
+
 def test_signing_up_again_is_the_same_answer(client, store, emails):
     """A retry reuses the business and sends the email again."""
 
@@ -222,6 +279,8 @@ def test_an_address_with_an_account_gets_the_same_answer(
     ({"business_name": "x" * 121}, "business_name"),
     ({"industry": ""}, "industry"),
     ({"website": "x" * 201}, "website"),
+    ({"plan": "Gold Plan!"}, "plan"),
+    ({"plan": "x" * 41}, "plan"),
     ({"role": "owner"}, "role"),
 ])
 def test_invalid_request(client, store, emails, changes, field):

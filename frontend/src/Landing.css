@@ -686,6 +686,94 @@
   outline: none;
 }
 
+/* The plan chooser on the sign-up form. */
+
+.lp-plan-choice {
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.lp-plan-choice legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lp-card .lp-plan-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  margin-top: 8px;
+  padding: 12px 14px;
+
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.lp-card .lp-plan-option input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.lp-plan-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lp-plan-option-text strong {
+  font-size: 14px;
+}
+
+.lp-plan-option-text span {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.lp-card .lp-plan-option--selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.lp-card .lp-plan-option:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.lp-plan-choice .lp-hint {
+  margin-top: 10px;
+}
+
+.lp-plan-choice:disabled .lp-plan-option {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.lp-plan-followup {
+  margin-top: 16px;
+  padding: 12px 14px;
+
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 10px;
+
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .lp-card .lp-button {
   margin-top: 20px;
 }

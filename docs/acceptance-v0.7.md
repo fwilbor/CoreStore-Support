@@ -3,8 +3,8 @@
 The 28 acceptance tests from the commercial specification (section 15), with what proves each one today and what is still to be done on a real deployment.
 
 **Date of this record:** 2026-12-29 (first written 2026-12-03)
-**Automated result:** 827 backend tests pass (`python -m pytest -q`, re-run 2026-12-29), including about 500 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
-**Database:** migrations 001–016 have all been applied to the development Supabase project (015 and 016 on 2026-12-29), which is also serving the pilot on Render.
+**Automated result:** 832 backend tests pass (`python -m pytest -q`, re-run 2026-12-29), including about 500 database checks on a temporary Postgres. Frontend lint, build and bundle check pass.
+**Database:** migrations 001–016 have all been applied to the development Supabase project (015 and 016 on 2026-12-29), which is also serving the pilot on Render. Migration 017 (the plan chosen at sign-up) is written and checked on a temporary database; it must be run before the next API deploy.
 
 **How to read the columns**
 

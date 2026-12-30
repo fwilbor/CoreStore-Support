@@ -227,7 +227,7 @@ The customer-facing API serves the business named in the address (`/api/v1/publi
 
 ## 9. Testing Architecture
 
-- 827 automated backend tests (`python -m pytest -q`): API routes with OpenAI, Supabase and email as stand-ins; and `test_database_security.py`, which applies every migration to a temporary Postgres and runs about 500 checks on tenant isolation, roles and the database functions.
+- 832 automated backend tests (`python -m pytest -q`): API routes with OpenAI, Supabase and email as stand-ins; and `test_database_security.py`, which applies every migration to a temporary Postgres and runs about 500 checks on tenant isolation, roles and the database functions.
 - Frontend: lint, production build and a check that no secret reached the bundle. Browser checks are run by hand in headless Chrome during a change (see `acceptance-v0.7.md`); there are no automated frontend tests.
 - CI (`.github/workflows/ci.yml`) runs all of the above on every push.
 

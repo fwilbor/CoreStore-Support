@@ -1,6 +1,7 @@
 
 import base64
 import hashlib
+import logging
 import json
 import re
 import secrets
@@ -1921,35 +1922,65 @@ def remove_member(
 # PRIVACY REQUESTS (v0.7 step 7)
 # =========================================
 
+logger = logging.getLogger("corestore.business")
+
+
 def sign_up_business(
     name: str,
     industry: str,
     email: str,
     website_origin: str | None,
+    plan: str | None = None,
 ) -> dict:
     """
     Create a business and an owner invitation for
-    the address, from the sign-up page (migration
-    016). Returns {new_business_id, new_slug,
-    created}; created is False when the address
-    had already signed up and the same business is
-    returned instead.
+    the address, from the sign-up page (migrations
+    016 and 017). Returns {new_business_id,
+    new_slug, created}; created is False when the
+    address had already signed up and the same
+    business is returned instead. The plan, when
+    given, is recorded with the business.
     """
 
-    rows = (
-        get_database()
-        .rpc(
-            "sign_up_business",
-            {
-                "new_name": name,
-                "new_industry": industry,
-                "owner_email": email,
-                "site_origin": website_origin,
-            }
+    arguments = {
+        "new_name": name,
+        "new_industry": industry,
+        "owner_email": email,
+        "site_origin": website_origin,
+        "plan": plan,
+    }
+
+    try:
+
+        rows = (
+            get_database()
+            .rpc("sign_up_business", arguments)
+            .execute()
+            .data
         )
-        .execute()
-        .data
-    )
+
+    except Exception as error:
+
+        # PGRST202: no function takes these arguments,
+        # which is the database before migration 017.
+        # Sign the business up without the plan rather
+        # than turn the person away.
+        if getattr(error, "code", None) != "PGRST202":
+            raise
+
+        logger.warning(
+            "sign_up_business has no plan argument yet: "
+            "run migration 017. Signing up without it."
+        )
+
+        arguments.pop("plan")
+
+        rows = (
+            get_database()
+            .rpc("sign_up_business", arguments)
+            .execute()
+            .data
+        )
 
     if isinstance(rows, dict):
         return rows
